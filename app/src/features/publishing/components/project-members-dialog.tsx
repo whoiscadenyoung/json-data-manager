@@ -45,7 +45,8 @@ import { attachProjectRealtime } from "@/lib/store/realtime";
  * and removal. The creator's owner row renders permanently-locked (the DB
  * guard trigger would refuse it; the controls are disabled with that reason,
  * never silent no-ops — the UI-polish rule). Non-owners get the read-only
- * list with a note; viewers read, editors work, owners manage.
+ * list with a note; viewers read, contributors edit base data, managers work,
+ * owners manage.
  *
  * Live: one project-scoped realtime channel rides the dialog while it is
  * open (`attachProjectRealtime`), invalidating the membership queries so a
@@ -53,7 +54,11 @@ import { attachProjectRealtime } from "@/lib/store/realtime";
  */
 
 /** The inviteable roles (owners are born, never invited — ADR 0017). */
-const INVITE_ROLES: readonly InviteableRole[] = ["editor", "viewer"];
+const INVITE_ROLES: readonly InviteableRole[] = ["manager", "contributor", "viewer"];
+
+function isInviteableRole(value: unknown): value is InviteableRole {
+  return INVITE_ROLES.some((role) => role === value);
+}
 
 /** True when the row is the creator's own owner membership (the permanent one). */
 function isCreatorOwner(member: ProjectMemberRow, project: ProjectRow): boolean {
@@ -61,7 +66,7 @@ function isCreatorOwner(member: ProjectMemberRow, project: ProjectRow): boolean 
 }
 
 function RoleBadge({ role }: { role: ProjectRole }) {
-  const variant = role === "owner" ? "default" : role === "editor" ? "secondary" : "outline";
+  const variant = role === "owner" ? "default" : role === "manager" ? "secondary" : "outline";
   return (
     <Badge variant={variant}>
       <ShieldCheck className="h-3 w-3" />
@@ -88,7 +93,7 @@ function MemberIdentity({ email, member }: { email: string | null; member: Proje
 /** The owner's invite form: email + role + submit (the store's invite resolves the email server-side). */
 function InviteForm({ onInvited, projectId }: { onInvited: () => void; projectId: string }) {
   const [email, setEmail] = useState(""),
-    [role, setRole] = useState<InviteableRole>("editor"),
+    [role, setRole] = useState<InviteableRole>("manager"),
     [inviting, setInviting] = useState(false),
     submit = async (): Promise<void> => {
       if (email.trim() === "") {
@@ -145,7 +150,7 @@ function InviteForm({ onInvited, projectId }: { onInvited: () => void; projectId
           <Select
             items={ROLE_LABELS}
             onValueChange={(value) => {
-              if (value === "editor" || value === "viewer") {
+              if (isInviteableRole(value)) {
                 setRole(value);
               }
             }}
@@ -238,7 +243,7 @@ function MemberRow({
               disabled={busy || permanent}
               items={ROLE_LABELS}
               onValueChange={(value) => {
-                if (value === "editor" || value === "owner" || value === "viewer") {
+                if (value === "owner" || isInviteableRole(value)) {
                   void changeRole(value);
                 }
               }}
@@ -327,7 +332,7 @@ export function ProjectMembersPanel({
         </h2>
         <p className="text-sm text-muted-foreground">
           {canManage
-            ? "Invite teammates and manage their access — owners manage, editors work, viewers read."
+            ? "Invite teammates and manage their access — owners manage, managers work, contributors edit base data, viewers read."
             : `You have ${ROLE_LABELS[myRole]} access — member management is owner-only.`}
         </p>
       </div>

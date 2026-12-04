@@ -30,8 +30,18 @@ import { CATALOG_READ_LIMIT } from "./datasets";
  * generated `database.types.ts` (see `./client`).
  */
 
-/** The role vocabulary (ADR 0017's total order: owner > editor > viewer). */
-export type ProjectRole = "owner" | "editor" | "viewer";
+/**
+ * The role vocabulary — ADR 0017's ladder as Bases extended it (design
+ * docs/bases-design.md §9/§14): owner > manager > contributor > viewer, the
+ * same names in the database and the UI. A contributor reads the project
+ * like a viewer and writes only base DATA (rows, cells, links).
+ */
+export type ProjectRole = "owner" | "manager" | "contributor" | "viewer";
+
+/** Content (maps, apps, layers, catalog, base schema) is writable by managers and owners. */
+export function canEditProjectContent(role: ProjectRole): boolean {
+  return role === "owner" || role === "manager";
+}
 
 /** The publicly readable profile projection a member row embeds (0002's column grant set — never email). */
 export interface MemberProfile {
@@ -104,12 +114,13 @@ export function listMineQueryOptions(args: { userId: string }, options?: StoreOp
 // ---------------------------------------------------------------------------
 
 /** The inviteable roles: owners are born, never invited (ADR 0017 — the creator's owner row is permanent and ownership transfer is future work). */
-export type InviteableRole = "editor" | "viewer";
+export type InviteableRole = "manager" | "contributor" | "viewer";
 
 /** The UI's role labels, in the total order (the members dialog's select + badge text). */
 export const ROLE_LABELS: Record<ProjectRole, string> = {
   owner: "Owner",
-  editor: "Editor",
+  manager: "Manager",
+  contributor: "Contributor",
   viewer: "Viewer",
 };
 

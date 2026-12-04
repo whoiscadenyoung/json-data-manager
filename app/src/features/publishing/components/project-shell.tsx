@@ -63,6 +63,7 @@ import * as appsStore from "@/lib/store/apps";
 import * as datasetsStore from "@/lib/store/datasets";
 import * as mapsStore from "@/lib/store/maps";
 import {
+  canEditProjectContent,
   listMineQueryOptions,
   resolveMyRole,
   ROLE_LABELS,
@@ -461,7 +462,7 @@ function ProjectShellBody({
   }
   const project = projectQuery.data,
     myRole = resolveMyRole(myMembershipQuery.data, projectId, project.createdBy, userId),
-    canEdit = myRole !== "viewer",
+    canEdit = canEditProjectContent(myRole),
     catalog = catalogQuery.data ?? [],
     maps = mapsQuery.data ?? [],
     apps = appsQuery.data ?? [],

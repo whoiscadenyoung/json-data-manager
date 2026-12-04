@@ -39,17 +39,17 @@ export interface AppDoc {
 }
 
 /** The seat shape `resolveMyRole` answers — what the pages hand this module. */
-export type AppViewerRole = "owner" | "editor" | "viewer" | null | undefined;
+export type AppViewerRole = "owner" | "manager" | "contributor" | "viewer" | null | undefined;
 
 /**
- * The edit rule, as one predicate: a project editor/owner seat, and a seeded
+ * The edit rule, as one predicate: a project manager/owner seat, and a seeded
  * example is read-only for EVERYONE.
  */
 export function canEditApp(row: { example: boolean }, myRole: AppViewerRole): boolean {
   if (row.example) {
     return false;
   }
-  return myRole === "owner" || myRole === "editor";
+  return myRole === "owner" || myRole === "manager";
 }
 
 /** The store row as the feature's view model (the one place the wire shapes meet). */

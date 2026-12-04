@@ -482,7 +482,7 @@ describe.skipIf(!dbUp() || !probed)(
         await s().asUser(ALICE);
         const invited = await s().query(
           `insert into public.project_members (project_id, user_id, role)
-           values (${sqlLit(projectId)}, ${sqlLit(BOB)}, 'editor') returning id::text as id`,
+           values (${sqlLit(projectId)}, ${sqlLit(BOB)}, 'manager') returning id::text as id`,
         );
         expect(invited.error).toBeUndefined();
         const firstInvited = invited.rows[0];
@@ -496,7 +496,7 @@ describe.skipIf(!dbUp() || !probed)(
           eventType: "INSERT",
           field: "role",
           id: memberId,
-          value: "editor",
+          value: "manager",
         });
         expect(insertEvent.new["user_id"]).toBe(BOB);
 

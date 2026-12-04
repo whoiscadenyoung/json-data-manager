@@ -33,3 +33,22 @@ Third-party extensions install into the `extensions` schema.
 - `0035_links_not_live_views.sql` — a live view cannot be a dataset link end (insert trigger on
   `dataset_relations`) and a linked view cannot be switched to live (trigger on `datasets`).
 - `0036_views_graph_reset.sql` — one-shot wipe of every view (and the layers, links, runs and rows that depended on them) when views became a node graph; no conversion.
+- `0037_role_ladder.sql` — project roles become `owner|manager|contributor|viewer` (`editor` rows →
+  `manager`), `role_rank()`, helpers restated for `manager` (Bases §9/§14, #372).
+- `0038_bases.sql` — `bases`, `base_members`, `base_role()` (max of project and base grant),
+  `can_view_base` / `can_edit_base_data` (contributor+) / `can_edit_base_schema` (manager+) /
+  `can_manage_base`; `datasets.base_id/primary_field_id/schema_extras/is_junction`,
+  `entries.updated_by`; base tables delegate `can_view_dataset` / `can_edit_dataset` (schema) and the
+  new `can_edit_dataset_data` (rows, geometries).
+- `0039_fields.sql` — the `fields` tree, its guards, the SQL compiler that keeps
+  `datasets.json_schema` a projection of `fields`, `field_coerce`, `field_value_error`, and the
+  base-table row validation trigger (mirrors `@caden/data-core/fields`).
+- `0040_record_links_layouts.sql` — `record_links` (one row per pair, canonical field side) and
+  `table_layouts` (shared = manager+, personal = contributor+).
+- `0041_change_log.sql` — append-only, trigger-written `change_log` (per-path entry diffs, link
+  pairs, schema diffs, `batch_id`).
+- `0042_retire_references.sql` — drops `entry_references`, key-kind `dataset_relations` (spatial
+  stays), and the json_schema-triggered row reindex.
+- `0043_bases_rpcs.sql` — schema RPCs (`create_base_table`, `add_field`, `rename_field`,
+  `update_field`, `change_field_type`, `move_field`, `set_primary_field`, `delete_field`), data RPCs
+  (`set_cell`, `set_cells`, `set_links`) and the `table_rows` read.

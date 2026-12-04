@@ -131,7 +131,7 @@ async function seedMatrix(): Promise<{
   );
   // The editor and viewer rows (owner-managed).
   await s().expectOk(
-    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectA)}, ${sqlLit(BOB)}, 'editor')`,
+    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectA)}, ${sqlLit(BOB)}, 'manager')`,
   );
   await s().expectOk(
     `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectA)}, ${sqlLit(CAROL)}, 'viewer')`,
@@ -314,7 +314,7 @@ describe.skipIf(!dbUp())("project membership — the role access matrix (ADR 001
         `insert into public.project_members (project_id, user_id, role) values (${sqlLit(scratch)}, ${sqlLit(BOB)}, 'viewer')`,
       );
       await s().expectOk(
-        `update public.project_members set role = 'editor' where project_id = ${sqlLit(scratch)} and user_id = ${sqlLit(BOB)}`,
+        `update public.project_members set role = 'manager' where project_id = ${sqlLit(scratch)} and user_id = ${sqlLit(BOB)}`,
       );
       await s().expectOk(
         `delete from public.project_members where project_id = ${sqlLit(scratch)} and user_id = ${sqlLit(BOB)}`,

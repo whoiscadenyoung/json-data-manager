@@ -1,7 +1,7 @@
 {
   "name": "@caden/data-core",
   "version": "0.1.0",
-  "description": "Backend-free data primitives shared by json-cms and the app: GeoJSON types and helpers, value coercion, reference fields, coordinate-column detection, and the Views compiler.",
+  "description": "Backend-free data primitives shared by json-cms and the app: GeoJSON types and helpers, value coercion, the Bases field type registry, coordinate-column detection, and the Views compiler.",
   "license": "Apache-2.0",
   "repository": "github:whoiscadenyoung/json-data-manager",
   "files": [
@@ -22,6 +22,10 @@
     "./currency": {
       "types": "./dist/currency.d.ts",
       "default": "./dist/currency.js"
+    },
+    "./fields": {
+      "types": "./dist/fields/index.d.ts",
+      "default": "./dist/fields/index.js"
     },
     "./geojson": {
       "types": "./dist/geojson/index.d.ts",
