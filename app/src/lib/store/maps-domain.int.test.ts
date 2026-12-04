@@ -81,7 +81,7 @@ async function seedProject(): Promise<{ projectA: string; projectB: string }> {
     `insert into public.projects (id, title, created_by) values (${sqlLit(projectB)}, 'maps B', ${sqlLit(ALICE)})`,
   );
   await s().expectOk(
-    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectA)}, ${sqlLit(BOB)}, 'editor')`,
+    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectA)}, ${sqlLit(BOB)}, 'manager')`,
   );
   await s().expectOk(
     `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectA)}, ${sqlLit(CAROL)}, 'viewer')`,

@@ -14,7 +14,7 @@ import { toast } from "sonner";
 
 import { useSession } from "@/integrations/supabase/provider";
 import { errorMessage } from "@/lib/errors";
-import { listMineQueryOptions } from "@/lib/store/project-members";
+import { canEditProjectContent, listMineQueryOptions } from "@/lib/store/project-members";
 import * as projectsStore from "@/lib/store/projects";
 
 /**
@@ -43,7 +43,9 @@ export function ProjectTargetSheet({
     { session } = useSession(),
     userId = session === null ? "" : session.user.id,
     membershipsQuery = useQuery({ ...listMineQueryOptions({ userId }), enabled: open }),
-    writable = (membershipsQuery.data ?? []).filter((membership) => membership.role !== "viewer"),
+    writable = (membershipsQuery.data ?? []).filter((membership) =>
+      canEditProjectContent(membership.role),
+    ),
     [name, setName] = useState(""),
     [pendingId, setPendingId] = useState<string>(),
     run = async (projectId: string, write?: () => Promise<string>): Promise<void> => {

@@ -33,13 +33,13 @@ describe("project-members writes — the ADR 0017 invite/role/remove shapes", ()
           id: "m9",
           profile: { id: "user-2", image: null, name: "Bob" },
           projectId: "p1",
-          role: "editor",
+          role: "manager",
           userId: "user-2",
         },
       };
     });
     const row = await invite(
-      { email: "Bob@Example.com", projectId: "p1", role: "editor" },
+      { email: "Bob@Example.com", projectId: "p1", role: "manager" },
       { supabase: client },
     );
     expect(present(row).id).toBe("m9");
@@ -50,7 +50,7 @@ describe("project-members writes — the ADR 0017 invite/role/remove shapes", ()
     expect(insert.table).toBe("project_members");
     expect(firstArg(insert, "insert")).toStrictEqual({
       project_id: "p1",
-      role: "editor",
+      role: "manager",
       user_id: "user-2",
     });
   });
@@ -84,7 +84,7 @@ describe("project-members writes — the ADR 0017 invite/role/remove shapes", ()
 
   it("updateRole answers 0 when the write is denied (the creator's owner row, or a foreign project)", async () => {
     const { client } = stubSupabase(() => ({ data: [] }));
-    const affected = await updateRole({ memberId: "m9", role: "editor" }, { supabase: client });
+    const affected = await updateRole({ memberId: "m9", role: "manager" }, { supabase: client });
     expect(affected).toBe(0);
   });
 

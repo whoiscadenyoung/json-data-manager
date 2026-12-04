@@ -559,7 +559,7 @@ export async function dropDatasets(session: WireSession, ids: string[]): Promise
 // Bulk teardown for row-heavy perf fixtures. The plain dropDatasets cascade
 // costs ~1.3 ms PER DELETED ENTRY on the wire-client stacks: each entry row
 // fires the five child-side RI triggers of the FKs referencing entries.id
-// (geometries, entry_references x2, version_entries, binding_entries), so a
+// (geometries, version_entries, binding_entries, record_links x2), so a
 // 20k-entry fixture pays ~100k probes = ~130 s and blows the perf test's
 // 120 s budget on CI (2026-11-09: relations timeouts, main failed the
 // same way 2026-11-07). session_replication_role = replica (the admin
@@ -567,8 +567,8 @@ export async function dropDatasets(session: WireSession, ids: string[]): Promise
 // for the same 20k delete. Children are deleted explicitly in FK order so
 // nothing orphans, because replica mode enforces nothing.
 //
-// Contract: fixtures WITHOUT version/reference/binding rows (entryReferences
-// are handled; versionEntries only exist via publish). The plain
+// Contract: fixtures WITHOUT version/link/binding rows (versionEntries only
+// exist via publish). The plain
 // dropDatasets stays the default for every other suite.
 export async function dropDatasetsBulk(session: WireSession, ids: string[]): Promise<void> {
   await session.rollbackIfOpen();
@@ -577,8 +577,6 @@ export async function dropDatasetsBulk(session: WireSession, ids: string[]): Pro
   try {
     const idList = ids.map(sqlLit).join(", ");
     await session.expectOk(`delete from public.geometries where dataset_id in (${idList})`);
-    await session.expectOk(`delete from public.entry_references
-       where source_dataset_id in (${idList}) or target_dataset_id in (${idList})`);
     await session.expectOk(`delete from public.entries where dataset_id in (${idList})`);
     await session.expectOk(`delete from public.datasets where id in (${idList})`);
   } finally {

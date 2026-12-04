@@ -112,7 +112,7 @@ async function fixture() {
     `insert into public.projects (id, title, created_by) values (${sqlLit(project)}, 'scratch', ${sqlLit(ALICE)})`,
   );
   await s().expectOk(
-    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(project)}, ${sqlLit(BOB)}, 'editor')`,
+    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(project)}, ${sqlLit(BOB)}, 'manager')`,
   );
   for (const id of [states, deployments]) {
     await s().expectOk(

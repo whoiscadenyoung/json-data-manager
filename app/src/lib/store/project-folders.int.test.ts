@@ -66,7 +66,7 @@ async function seed(): Promise<{ projectA: string; projectB: string }> {
   );
   await s().expectOk(
     `insert into public.project_members (project_id, user_id, role) values
-       (${sqlLit(projectA)}, ${sqlLit(BOB)}, 'editor'),
+       (${sqlLit(projectA)}, ${sqlLit(BOB)}, 'manager'),
        (${sqlLit(projectA)}, ${sqlLit(CAROL)}, 'viewer')`,
   );
   return { projectA, projectB };

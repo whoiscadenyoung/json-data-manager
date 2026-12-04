@@ -25,7 +25,6 @@ import { formatBytes, formatPropertyValue } from "@/lib/format";
 import * as datasetsStore from "@/lib/store/datasets";
 import * as entriesStore from "@/lib/store/entries";
 import * as geometriesStore from "@/lib/store/geometries";
-import * as referencesStore from "@/lib/store/references";
 
 import { useDatasetLinks } from "../lib/dataset-project-context";
 import { useReferenceLabels } from "../lib/reference-labels";
@@ -34,9 +33,9 @@ import { GeometryCard } from "./geometry-card";
 
 /**
  * The entry-details page. Reads ride the `#/lib/store/*` modules —
- * the entry row, its geometry, the reference labels (batched `listForIds`),
- * and the trigger-maintained `entry_references` reverse lookup. Layout: properties, links,
- * referenced-by, geometry rail.
+ * the entry row, its geometry and the reference labels (batched `listForIds`).
+ * Layout: properties, links, geometry rail. (The `entry_references` reverse
+ * lookup retired with Bases phase 1 — record links replace it, #372.)
  */
 
 /** The same card a null read gets — the denial fallback too (RLS: an invisible row reads as missing). */
@@ -167,47 +166,6 @@ function ReferenceLinks({
   );
 }
 
-/** Reverse lookup: other-dataset entries that reference this one (the trigger-maintained rows). */
-function ReferencedByCard({
-  referencing,
-  titlesByDatasetId,
-}: {
-  referencing: referencesStore.ReferencingEntryRow[] | undefined;
-  titlesByDatasetId: Map<string, string>;
-}) {
-  const links = useDatasetLinks();
-  if (referencing === undefined || referencing.length === 0) {
-    return null;
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Referenced by</CardTitle>
-        <CardDescription>Entries in other datasets that link to this one</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2">
-        {referencing.map((ref) => {
-          const datasetTitle = titlesByDatasetId.get(ref.sourceDatasetId);
-          return (
-            <div
-              key={`${ref.sourceEntryId}-${ref.fieldName}`}
-              className="flex flex-wrap items-baseline gap-x-2 text-sm"
-            >
-              <Link
-                {...links.entry(ref.sourceDatasetId, ref.sourceEntryId)}
-                className="text-primary hover:underline"
-              >
-                {datasetTitle === undefined ? "Entry" : datasetTitle} · {ref.sourceEntryId}
-              </Link>
-              <span className="text-xs text-muted-foreground">via {ref.fieldName}</span>
-            </div>
-          );
-        })}
-      </CardContent>
-    </Card>
-  );
-}
-
 /**
  * The reference labels for the entry's fields — the shared hook
  * (`useReferenceLabels`) over the store's batched lookup.
@@ -249,13 +207,6 @@ export function EntryDetailsPage({ entryId, datasetId }: { entryId: string; data
     labelsByField = useReferenceLabels(
       referenceFields,
       entry === undefined || entry === null ? [] : [entry],
-    ),
-    referencingQuery = useQuery(referencesStore.listReferencingEntriesQueryOptions({ entryId })),
-    titlesQuery = useQuery(datasetsStore.listSummariesQueryOptions()),
-    // A reverse reference from a dataset missing from the summaries renders
-    // "Entry" + its raw id.
-    titlesByDatasetId = new globalThis.Map<string, string>(
-      (titlesQuery.data ?? []).map((row) => [row.id, row.title] as const),
     );
 
   if (entryQuery.isPending || datasetQuery.isPending || geometryQuery.isPending) {
@@ -349,11 +300,6 @@ export function EntryDetailsPage({ entryId, datasetId }: { entryId: string; data
             referenceFields={referenceFields}
             data={entry.data}
             labelsByField={labelsByField}
-          />
-
-          <ReferencedByCard
-            referencing={referencingQuery.data}
-            titlesByDatasetId={titlesByDatasetId}
           />
         </div>
 

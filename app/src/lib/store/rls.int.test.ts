@@ -20,7 +20,6 @@ import {
   dropDatasets,
   ensureUsers,
   WireSession,
-  sqlLit,
 } from "./int-helpers.int.test";
 
 let session: WireSession | undefined;
@@ -228,55 +227,6 @@ describe.skipIf(!dbUp())("RLS matrix (§4)", () => {
       await s().rollback();
     } finally {
       await dropDatasets(s(), [draftId, authorId]);
-    }
-  });
-
-  test("entry_references are visible when either side is, and writable only by the trigger", async () => {
-    const sourceId = await createDataset(s(), { createdBy: ALICE });
-    const targetId = await createDataset(s(), { createdBy: ALICE });
-    const targetEntryId = await addEntry(s(), targetId, { name: "target" });
-    try {
-      await s().begin();
-      await s().asAdmin();
-      // Declare a reference field and write a source entry pointing at the
-      // target; the trigger derives the row (SECURITY DEFINER).
-      await s().expectOk(
-        `update public.datasets set json_schema = ${sqlLit({
-          properties: {
-            targetRef: {
-              type: "string",
-              "x-reference": { datasetId: targetId, cardinality: "one" },
-            },
-          },
-        })}::jsonb where id = '${sourceId}'`,
-      );
-      await addEntry(s(), sourceId, { name: "source", targetRef: targetEntryId });
-
-      await s().asUser(BOB);
-      // Both sides viewable by any authenticated user -> row visible.
-      expect(
-        await s().count(
-          `select count(*) as n from public.entry_references where source_dataset_id = '${sourceId}'`,
-        ),
-      ).toBe(1);
-      // No write policies: direct writes are denied even for editors
-      // (DELETE filters to nothing; INSERT raises).
-      expect(
-        await s().denied(
-          `delete from public.entry_references where source_dataset_id = '${sourceId}'`,
-        ),
-      ).toMatch(/0 rows affected/);
-      expect(
-        await s().denied(
-          `insert into public.entry_references
-             (source_entry_id, source_dataset_id, target_entry_id, target_dataset_id, field_name)
-           values ('${targetEntryId}', '${sourceId}', '${targetEntryId}', '${targetId}', 'targetRef')`,
-        ),
-      ).toMatch(/row-level security/i);
-
-      await s().rollback();
-    } finally {
-      await dropDatasets(s(), [sourceId, targetId]);
     }
   });
 });

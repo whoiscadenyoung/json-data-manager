@@ -323,7 +323,7 @@ describe.skipIf(!dbUp())(
       // Bump BOB to editor — the same seat the maps/layers stores gate on.
       await s().asUser(ALICE);
       await s().expectOk(
-        `update public.project_members set role = 'editor' where project_id = ${sqlLit(projectId)} and user_id = ${sqlLit(BOB)}`,
+        `update public.project_members set role = 'manager' where project_id = ${sqlLit(projectId)} and user_id = ${sqlLit(BOB)}`,
       );
       await s().asUser(BOB);
       await s().expectOk(
@@ -506,7 +506,7 @@ describe.skipIf(!dbUp())(
       // An editor freezes a version; created_by stamps to them.
       await s().asUser(ALICE);
       await s().expectOk(
-        `update public.project_members set role = 'editor' where project_id = ${sqlLit(projectId)} and user_id = ${sqlLit(BOB)}`,
+        `update public.project_members set role = 'manager' where project_id = ${sqlLit(projectId)} and user_id = ${sqlLit(BOB)}`,
       );
       await s().asUser(BOB);
       await s().expectOk(

@@ -35,7 +35,7 @@ describe("canEditApp", () => {
   });
 
   it("edits for the project's editor seat — the 0014 creator gate is now project roles", () => {
-    expect(canEditApp({ example: false }, "editor")).toBe(true);
+    expect(canEditApp({ example: false }, "manager")).toBe(true);
   });
 
   it("refuses a viewer seat", () => {

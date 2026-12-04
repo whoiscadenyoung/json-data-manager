@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import { RouterButton } from "@/components/router-button";
 import { useSession } from "@/integrations/supabase/provider";
 import { errorMessage } from "@/lib/errors";
-import { listMineQueryOptions } from "@/lib/store/project-members";
+import { canEditProjectContent, listMineQueryOptions } from "@/lib/store/project-members";
 import * as projectsStore from "@/lib/store/projects";
 
 /**
@@ -47,7 +47,9 @@ export function AddToProjectSheet({
     { session } = useSession(),
     userId = session === null ? "" : session.user.id,
     membershipsQuery = useQuery({ ...listMineQueryOptions({ userId }), enabled: open }),
-    writable = (membershipsQuery.data ?? []).filter((membership) => membership.role !== "viewer"),
+    writable = (membershipsQuery.data ?? []).filter((membership) =>
+      canEditProjectContent(membership.role),
+    ),
     [pendingId, setPendingId] = useState<string>(),
     add = async (projectId: string): Promise<void> => {
       setPendingId(projectId);

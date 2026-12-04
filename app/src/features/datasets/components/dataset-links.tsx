@@ -35,6 +35,11 @@ import { suggestKeys } from "../lib/link-suggestions";
  * highlight and are listed in the popup. Joining data into columns is a
  * view's job. Either end may be a saved view; a live view saves no rows, so it
  * can't be linked (the database refuses it too, migration 0035).
+ *
+ * Key links retired with Bases phase 1 (#372, migration 0042): matching-field
+ * links become base link fields, so only spatial links can be added here. The
+ * key branches below stay until the link-field UI (Bases phase 4) replaces
+ * this tab.
  */
 
 type LinkKind = "key" | "spatial";
@@ -277,7 +282,7 @@ function AddLinkCard({
   onCreated: () => void;
 }) {
   const [toId, setToId] = useState(""),
-    [kind, setKind] = useState<LinkKind>("key"),
+    [kind, setKind] = useState<LinkKind>("spatial"),
     [fromKey, setFromKey] = useState(""),
     [toKey, setToKey] = useState(""),
     [pending, setPending] = useState(false),
@@ -394,7 +399,6 @@ function AddLinkCard({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="key">Key (matching field)</SelectItem>
                 <SelectItem value="spatial">Spatial (within)</SelectItem>
               </SelectContent>
             </Select>

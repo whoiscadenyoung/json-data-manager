@@ -208,49 +208,6 @@ describe.skipIf(!dbUp())("declaration re-index trigger (0006)", () => {
 
     await dropDatasets(s(), [datasetId]);
   });
-
-  test("a newly declared x-reference field re-derives references on existing rows", async () => {
-    const datasetId = await createDataset(s(), { createdBy: ALICE, properties: ["name"] });
-    await addEntry(s(), datasetId, { name: "target" });
-    const sourceId = await addEntry(s(), datasetId, { name: "source" });
-
-    await s().begin();
-    await s().asUser(ALICE);
-    // Declare name as a one-cardinality reference field: the re-index rides
-    // the entries write and re-derives entry_references from the new
-    // json_schema.
-    await s().expectOk(
-      `update public.datasets set json_schema = ${sqlLit(
-        JSON.stringify({
-          properties: { name: { type: "string", "x-reference": { cardinality: "one" } } },
-        }),
-      )}::jsonb where id = ${sqlLit(datasetId)}`,
-    );
-    // Both rows carry string names; only values naming an existing entry id
-    // become rows — neither name does, so the re-derivation adds none.
-    expect(
-      await s().count(
-        `select count(*) as n from public.entry_references where source_dataset_id = ${sqlLit(datasetId)}`,
-      ),
-    ).toBe(0);
-
-    // Point one name at a real entry id; the entry write re-derives one row.
-    const targetRows = await s().expectOk(
-      `select id::text as id from public.entries where dataset_id = ${sqlLit(datasetId)} and data ->> 'name' = 'target'`,
-    );
-    const targetId = targetRows[0].id as string;
-    await s().expectOk(
-      `update public.entries set data = jsonb_set(data, '{name}', to_jsonb(${sqlLit(targetId)}::text)) where id = ${sqlLit(sourceId)}`,
-    );
-    expect(
-      await s().count(
-        `select count(*) as n from public.entry_references where source_entry_id = ${sqlLit(sourceId)}`,
-      ),
-    ).toBe(1);
-    await s().rollback();
-
-    await dropDatasets(s(), [datasetId]);
-  });
 });
 
 describe.skipIf(!dbUp())("owned-key immutability (0006)", () => {

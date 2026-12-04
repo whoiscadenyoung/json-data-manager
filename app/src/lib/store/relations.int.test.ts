@@ -109,7 +109,7 @@ async function seedProject(): Promise<string> {
     `insert into public.projects (id, title, created_by) values (${sqlLit(projectId)}, 'relations A', ${sqlLit(ALICE)})`,
   );
   await s().expectOk(
-    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectId)}, ${sqlLit(BOB)}, 'editor'), (${sqlLit(projectId)}, ${sqlLit(CAROL)}, 'viewer')`,
+    `insert into public.project_members (project_id, user_id, role) values (${sqlLit(projectId)}, ${sqlLit(BOB)}, 'manager'), (${sqlLit(projectId)}, ${sqlLit(CAROL)}, 'viewer')`,
   );
   return projectId;
 }
@@ -136,7 +136,7 @@ async function pinMembership(membershipId: string, versionId: string): Promise<v
 async function declareRelation(
   fromDataset: string,
   toDataset: string,
-  kind: "key" | "spatial",
+  kind: "spatial",
   config: Record<string, unknown>,
   cardinality = "N-M",
 ): Promise<string> {
@@ -258,11 +258,8 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     const bobRelation = await declareRelation(
       parks,
       open2,
-      "key",
-      {
-        fromKey: "park_id",
-        toKey: "id",
-      },
+      "spatial",
+      { direction: "forward", predicate: "intersects" },
       "1-N",
     );
     await s().expectOk(
@@ -281,7 +278,7 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     await expect(
       s().denied(
         `insert into public.dataset_relations (from_dataset, to_dataset, kind, config)
-         values (${sqlLit(parks)}, ${sqlLit(visits)}, 'key', '{"fromKey":"a","toKey":"b"}'::jsonb)`,
+         values (${sqlLit(parks)}, ${sqlLit(visits)}, 'spatial', '{"direction":"forward","predicate":"within"}'::jsonb)`,
       ),
     ).resolves.toMatch(/row-level security/i);
     await expect(
@@ -296,9 +293,9 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     // The BLIND end: a relation touching `secret` is invisible to BOB
     // (one visible end never leaks the other), and its write is refused.
     await s().asUser(ALICE);
-    const secretRelation = await declareRelation(parks, secret, "key", {
-      fromKey: "a",
-      toKey: "b",
+    const secretRelation = await declareRelation(parks, secret, "spatial", {
+      direction: "forward",
+      predicate: "within",
     });
     await s().asUser(BOB);
     expect(
@@ -309,7 +306,7 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     await expect(
       s().denied(
         `insert into public.dataset_relations (from_dataset, to_dataset, kind, config)
-         values (${sqlLit(parks)}, ${sqlLit(secret)}, 'key', '{"fromKey":"a","toKey":"b"}'::jsonb)`,
+         values (${sqlLit(parks)}, ${sqlLit(secret)}, 'spatial', '{"direction":"forward","predicate":"within"}'::jsonb)`,
       ),
     ).resolves.toMatch(/row-level security/i);
 
@@ -319,7 +316,7 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     await expect(
       s().denied(
         `insert into public.dataset_relations (from_dataset, to_dataset, kind, config)
-         values (${sqlLit(parks)}, ${sqlLit(visits)}, 'key', '{"fromKey":"a","toKey":"b"}'::jsonb)`,
+         values (${sqlLit(parks)}, ${sqlLit(visits)}, 'spatial', '{"direction":"forward","predicate":"within"}'::jsonb)`,
       ),
     ).resolves.toMatch(/row-level security/i);
 
@@ -327,7 +324,7 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     await dropDatasets(s(), [parks, visits, secret, open2]);
   });
 
-  test("structure: unique (from, to, kind); the reverse pair is distinct; config shape checks; entry-side validation", async () => {
+  test("structure: spatial only (key retired, 0042); unique (from, to, kind); the reverse pair is distinct; config shape checks; entry-side validation", async () => {
     await asAlice();
     const parks = await createDataset(s(), { createdBy: ALICE, editPolicy: "open" });
     const visits = await createDataset(s(), { createdBy: ALICE, editPolicy: "open" });
@@ -338,9 +335,9 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     await expect(
       expectRaises(
         `insert into public.dataset_relations (from_dataset, to_dataset, kind, cardinality, config)
-       values (${sqlLit(parks)}, ${sqlLit(visits)}, 'key', 'N-M', '{"fromKey":"a"}'::jsonb)`,
+       values (${sqlLit(parks)}, ${sqlLit(visits)}, 'key', 'N-M', '{"fromKey":"a","toKey":"b"}'::jsonb)`,
       ),
-    ).resolves.toMatch(/dataset_relations_key_config_check/i);
+    ).resolves.toMatch(/dataset_relations_kind_check/i);
     await expect(
       expectRaises(
         `insert into public.dataset_relations (from_dataset, to_dataset, kind, cardinality, config)
@@ -354,24 +351,18 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
       ),
     ).resolves.toMatch(/dataset_relations_spatial_config_check/i);
 
-    await declareRelation(parks, visits, "key", { fromKey: "a", toKey: "b" });
+    await declareRelation(parks, visits, "spatial", { direction: "forward", predicate: "within" });
 
     // Same tuple again: the unique constraint refuses.
     await expect(
       expectRaises(
         `insert into public.dataset_relations (from_dataset, to_dataset, kind, config)
-       values (${sqlLit(parks)}, ${sqlLit(visits)}, 'key', '{"fromKey":"x","toKey":"y"}'::jsonb)`,
+       values (${sqlLit(parks)}, ${sqlLit(visits)}, 'spatial', '{"direction":"reverse","predicate":"contains"}'::jsonb)`,
       ),
     ).resolves.toMatch(/duplicate key value/i);
-    // Same pair, other kind: distinct — allowed.
-    await declareRelation(parks, visits, "spatial", { direction: "forward", predicate: "within" });
-    // The reverse pair: a distinct row — allowed.
-    await declareRelation(visits, parks, "key", { fromKey: "b", toKey: "a" });
-
-    // The runtime RPC validates its arguments: a dataset that isn't an end,
-    // and an entry that doesn't belong to the clicked dataset. (The key
-    // relation rides the FREE reverse slot — (visits→parks) — the forward
-    // one is taken by r1 above.)
+    // The reverse pair: a distinct row — allowed. The runtime RPC validates
+    // its arguments on it: a dataset that isn't an end, and an entry that
+    // doesn't belong to the clicked dataset.
     const entryId = await addEntry(s(), parks, { name: "p1" });
     const relationId = await declareRelation(visits, parks, "spatial", {
       direction: "forward",
@@ -394,7 +385,10 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
       editPolicy: "locked",
       visibility: "members",
     });
-    const blindRelation = await declareRelation(parks, secret, "key", { fromKey: "a", toKey: "b" });
+    const blindRelation = await declareRelation(parks, secret, "spatial", {
+      direction: "forward",
+      predicate: "within",
+    });
     await s().asUser(BOB);
     await expect(
       expectRaises(
@@ -404,115 +398,6 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
 
     await s().rollback();
     await dropDatasets(s(), [parks, visits, secret]);
-  });
-
-  test("key path (live): containment matches, field swap by side, missing key value answers empty", async () => {
-    await asAlice();
-    const projectId = await seedProject();
-    const parks = await createDataset(s(), {
-      createdBy: ALICE,
-      editPolicy: "open",
-      properties: ["name"],
-    });
-    const visits = await createDataset(s(), {
-      createdBy: ALICE,
-      editPolicy: "open",
-      properties: ["park_id", "visits"],
-    });
-    const p1 = await addEntry(s(), parks, { name: "park-a" });
-    await addEntry(s(), parks, { name: "park-b" });
-    await addEntry(s(), visits, { park_id: "park-a", visits: 10 });
-    await addEntry(s(), visits, { park_id: "park-a", visits: 20 });
-    await addEntry(s(), visits, { park_id: "park-b", visits: 30 });
-    await addEntry(s(), visits, { visits: 40 });
-
-    const relationId = await declareRelation(
-      visits,
-      parks,
-      "key",
-      {
-        fromKey: "park_id",
-        toKey: "name",
-      },
-      "1-N",
-    );
-
-    // Clicking a PARK (the TO side): the park's `name` matches visits' `park_id` — two records.
-    const forPark = await records(relationId, projectId, parks, p1, null);
-    expect(forPark.length).toBe(2);
-    expect(present(forPark[0]).has_more).toBe(false);
-
-    // Clicking a VISIT (the FROM side): the visit's `park_id` matches parks' `name` — one record.
-    const visitRows = await s().expectOk(
-      `select id::text as id from public.entries
-       where dataset_id = ${sqlLit(visits)} and data ->> 'park_id' = 'park-a'
-       order by id limit 1`,
-    );
-    const firstVisit = String(firstRow(visitRows).id);
-    const forVisit = await records(relationId, projectId, visits, firstVisit, null);
-    expect(forVisit.length).toBe(1);
-
-    // A click whose key value is missing answers empty (never an error).
-    const parkWithoutKey = await addEntry(s(), parks, {});
-    const forEmpty = await records(relationId, projectId, parks, parkWithoutKey, null);
-    expect(forEmpty.length).toBe(0);
-
-    await s().rollback();
-    await dropDatasets(s(), [parks, visits]);
-  });
-
-  test("key path (frozen): a pinned side answers from its frozen version — the relation survives member sync", async () => {
-    await asAlice();
-    const projectId = await seedProject();
-    const parks = await createDataset(s(), {
-      createdBy: ALICE,
-      editPolicy: "open",
-      properties: ["name"],
-    });
-    const visits = await createDataset(s(), {
-      createdBy: ALICE,
-      editPolicy: "open",
-      properties: ["park_id", "visits"],
-    });
-    const p1 = await addEntry(s(), parks, { name: "park-a" });
-    await addEntry(s(), visits, { park_id: "park-a", visits: 10 });
-
-    // The project links parks + visits; visits is PINNED at its current head.
-    await addMembership(projectId, parks);
-    const visitsMembership = await addMembership(projectId, visits);
-    const frozenVersion = await publish(visits, "v1", `pk-${visits}`);
-    await pinMembership(visitsMembership, frozenVersion);
-
-    const relationId = await declareRelation(
-      visits,
-      parks,
-      "key",
-      {
-        fromKey: "park_id",
-        toKey: "name",
-      },
-      "1-N",
-    );
-
-    // Before the sync: the frozen side answers from v1 (the same one row).
-    expect((await records(relationId, projectId, parks, p1, null)).length).toBe(1);
-
-    // The source adds rows (a republish past the pin) — the pinned side
-    // must NOT see them: the frozen answer is the pin, not the live table.
-    await addEntry(s(), visits, { park_id: "park-a", visits: 99 });
-    expect((await records(relationId, projectId, parks, p1, null)).length).toBe(1);
-
-    // Floating the membership moves the answer to the live table.
-    await s().asAdmin();
-    await s().expectOk(
-      `update public.consumer_references set mode = 'float', pinned_version_id = null, pinned_ref = null
-       where consumer_id = ${sqlLit(visitsMembership)}`,
-    );
-    await s().asUser(ALICE);
-    expect((await records(relationId, projectId, parks, p1, null)).length).toBe(2);
-
-    await s().rollback();
-    await dropDatasets(s(), [parks, visits]);
   });
 
   test("spatial path (live): within/contains/intersects by direction, viewport scope, page probe", async () => {
@@ -855,7 +740,7 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     );
     const link = (from: string, to: string): string =>
       `insert into public.dataset_relations (from_dataset, to_dataset, kind, cardinality, config)
-       values (${sqlLit(from)}, ${sqlLit(to)}, 'key', '1-N', '{"fromKey":"UEI","toKey":"UEI"}'::jsonb)`;
+       values (${sqlLit(from)}, ${sqlLit(to)}, 'spatial', 'N-M', '{"direction":"forward","predicate":"within"}'::jsonb)`;
     // created_by is stamped from auth.uid(), so the admin session carries ALICE's claims.
     await s().expectOk(
       `select set_config('request.jwt.claims', json_build_object('sub', ${sqlLit(ALICE)}::text, 'role', 'authenticated')::text, true)`,
