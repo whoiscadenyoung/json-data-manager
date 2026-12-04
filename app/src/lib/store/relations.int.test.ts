@@ -745,6 +745,8 @@ describe.skipIf(!dbUp())("dataset relations (0021, ADR 0020)", () => {
     await s().expectOk(
       `select set_config('request.jwt.claims', json_build_object('sub', ${sqlLit(ALICE)}::text, 'role', 'authenticated')::text, true)`,
     );
+    // The bare image's auth.uid() reads claim.sub only (int-helpers asUser).
+    await s().expectOk(`select set_config('request.jwt.claim.sub', ${sqlLit(ALICE)}, true)`);
     // A saved (manual) view is a valid end.
     await s().expectOk(link(source, view));
     // Switching a linked view to live is refused.

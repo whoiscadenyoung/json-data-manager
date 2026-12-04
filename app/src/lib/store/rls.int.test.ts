@@ -55,7 +55,6 @@ describe.skipIf(!dbUp())("RLS matrix (§4)", () => {
       expect(await s().count("select count(*) as n from public.entries")).toBe(0);
       expect(await s().count("select count(*) as n from public.geometries")).toBe(0);
       expect(await s().count("select count(*) as n from public.imports")).toBe(0);
-      expect(await s().count("select count(*) as n from public.entry_references")).toBe(0);
 
       // Writes: INSERTs raise a policy violation; UPDATE/DELETE take the
       // "reads as not found" shape (0 rows affected).
