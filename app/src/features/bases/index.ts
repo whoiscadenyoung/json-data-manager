@@ -2,7 +2,7 @@
 // imports from here, never from its subfolders.
 export { BaseShell } from "./components/base-shell";
 export { BaseLanding } from "./components/base-landing";
-export { TableBodyPreview } from "./components/table-body";
+export { TableGrid } from "./components/table-grid";
 export { BaseCards, ProjectBases } from "./components/project-bases";
 export { useBaseShell, type BaseShellValue } from "./components/base-context";
 export {

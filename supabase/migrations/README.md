@@ -56,3 +56,6 @@ Third-party extensions install into the `extensions` schema.
   base tables kept in lockstep as owned `project_artifacts` memberships of the base's project (and
   never removable on their own), `create_base` (base + first blank table) and the owner-only
   `base_invite_resolve` email lookup.
+- `0045_grid_rows.sql` — editable grid (#374): `apply_row_changes` (invoker) creates, updates and
+  deletes rows of one base table in one transaction and one `change_log` batch — the grid's write
+  for a paste, fill, bulk delete or undo; every cell goes through `set_cell`.

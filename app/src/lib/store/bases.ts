@@ -437,3 +437,175 @@ export async function removeMember(
   );
   return rows.length;
 }
+
+// ---------------------------------------------------------------------------
+// Grid (Bases phase 3, #374): keyset row pages, batched row writes, fields
+// ---------------------------------------------------------------------------
+
+/** One `table_rows` sort key: a field key path (dot path into objects). */
+export interface RowSort {
+  path: string;
+  dir: "asc" | "desc";
+}
+
+/** One `table_rows` filter leaf (0043 `table_rows_filter_sql`). */
+export interface RowFilter {
+  path: string;
+  op:
+    | "eq"
+    | "neq"
+    | "contains"
+    | "not_contains"
+    | "starts_with"
+    | "gt"
+    | "gte"
+    | "lt"
+    | "lte"
+    | "in"
+    | "not_in"
+    | "has_any"
+    | "has_all"
+    | "is_empty"
+    | "is_not_empty";
+  value?: JsonValue;
+}
+
+/** The grid's page size (keyset: each page continues from `next_cursor`). */
+export const GRID_PAGE_SIZE = 200;
+
+/**
+ * One keyset page of a table through `table_rows`, in `sort` order (default
+ * created_at, id) narrowed by `filters`. Pass the previous page's
+ * `next_cursor` to continue; the first page also answers `total`.
+ */
+export async function fetchRowsPage(
+  args: {
+    datasetId: string;
+    cursor?: unknown;
+    sort?: readonly RowSort[];
+    filters?: readonly RowFilter[];
+    limit?: number;
+  },
+  options?: StoreOptions,
+): Promise<TableRowsPage> {
+  const sort = args.sort ?? [];
+  const filters = args.filters ?? [];
+  return await queryScalar<TableRowsPage>(
+    clientOf(options).rpc("table_rows", {
+      p_cursor: args.cursor ?? null,
+      p_dataset: args.datasetId,
+      p_filters: filters.length > 0 ? filters : null,
+      p_limit: args.limit ?? GRID_PAGE_SIZE,
+      p_sort: sort.length > 0 ? sort : null,
+      p_with_total: args.cursor === undefined || args.cursor === null,
+    }),
+  );
+}
+
+/** One cell write: a field key path and its new value (null clears it). */
+export interface CellWrite {
+  path: string[];
+  value: JsonValue;
+}
+
+/** One grid action's row changes — sent as ONE `apply_row_changes` call (= one change_log batch). */
+export interface RowChanges {
+  creates: Array<{ id: string; cells: CellWrite[] }>;
+  updates: Array<{ entry: string } & CellWrite>;
+  deletes: string[];
+}
+
+export interface RowChangesResult {
+  created: string[];
+  updated: number;
+  deleted: number;
+  batch_id: string;
+}
+
+export function isEmptyRowChanges(changes: RowChanges): boolean {
+  return (
+    changes.creates.length === 0 && changes.updates.length === 0 && changes.deletes.length === 0
+  );
+}
+
+/**
+ * Applies one grid action (contributor+): creates, cell updates and deletes in
+ * one transaction and one change_log batch (0045). Every cell goes through
+ * `set_cell` (path checks, select options, validation). Raises on denial.
+ */
+export async function applyRowChanges(
+  args: { datasetId: string; changes: RowChanges; batchId?: string },
+  options?: StoreOptions,
+): Promise<RowChangesResult> {
+  return await queryScalar<RowChangesResult>(
+    clientOf(options).rpc("apply_row_changes", {
+      p_batch_id: args.batchId ?? null,
+      p_creates: args.changes.creates,
+      p_dataset: args.datasetId,
+      p_deletes: args.changes.deletes,
+      p_updates: args.changes.updates,
+    }),
+  );
+}
+
+/** Adds a field (manager+). `position` orders it among its siblings. Returns the field id. */
+export async function addField(
+  args: {
+    datasetId: string;
+    name: string;
+    type: FieldDef["type"];
+    config?: JsonObject;
+    parentId?: string | null;
+    position?: number;
+  },
+  options?: StoreOptions,
+): Promise<string> {
+  if (args.name.trim() === "") {
+    throw new Error("A field needs a name.");
+  }
+  return await queryScalar<string>(
+    clientOf(options).rpc("add_field", {
+      p_config: args.config ?? {},
+      p_dataset: args.datasetId,
+      p_name: args.name.trim(),
+      p_parent: args.parentId ?? null,
+      p_position: args.position ?? null,
+      p_type: args.type,
+    }),
+  );
+}
+
+/** Renames a field (manager+); its key (the jsonb key) never changes. */
+export async function renameField(
+  args: { fieldId: string; name: string },
+  options?: StoreOptions,
+): Promise<void> {
+  if (args.name.trim() === "") {
+    throw new Error("A field needs a name.");
+  }
+  await queryScalar<null>(
+    clientOf(options).rpc("rename_field", { p_field: args.fieldId, p_name: args.name.trim() }),
+  );
+}
+
+/** Changes a field's type, coercing every row server-side (manager+). */
+export async function changeFieldType(
+  args: { fieldId: string; type: FieldDef["type"]; config?: JsonObject },
+  options?: StoreOptions,
+): Promise<void> {
+  await queryScalar<null>(
+    clientOf(options).rpc("change_field_type", {
+      p_config: args.config ?? null,
+      p_field: args.fieldId,
+      p_type: args.type,
+    }),
+  );
+}
+
+/** Deletes a field and strips its values from every row (manager+). */
+export async function deleteField(
+  args: { fieldId: string },
+  options?: StoreOptions,
+): Promise<void> {
+  await queryScalar<null>(clientOf(options).rpc("delete_field", { p_field: args.fieldId }));
+}
