@@ -5,7 +5,16 @@ vi.mock("#/env", () => ({
   env: { VITE_SUPABASE_ANON_KEY: "test-anon-key", VITE_SUPABASE_URL: "http://127.0.0.1:54321" },
 }));
 
-import { addMember, create, createTable, maxRole, renameTable } from "./bases";
+import {
+  addField,
+  addMember,
+  applyRowChanges,
+  create,
+  createTable,
+  fetchRowsPage,
+  maxRole,
+  renameTable,
+} from "./bases";
 import { firstArg, queryAt, stubSupabase } from "./test-support";
 
 function present<T>(value: T | null | undefined): T {
@@ -102,5 +111,72 @@ describe("bases store — RPC and write shapes (#373)", () => {
     expect(maxRole("owner", "manager")).toBe("owner");
     expect(maxRole(undefined, "viewer")).toBe("viewer");
     expect(maxRole(undefined, undefined)).toBeUndefined();
+  });
+
+  it("applyRowChanges sends one grid action as one apply_row_changes call", async () => {
+    const { client, queries, respond } = stubSupabase();
+    respond(() => ({ data: { batch_id: "x", created: ["r2"], deleted: 1, updated: 1 } }));
+    await applyRowChanges(
+      {
+        changes: {
+          creates: [{ cells: [{ path: ["name"], value: "Kona" }], id: "r2" }],
+          deletes: ["r3"],
+          updates: [{ entry: "r1", path: ["specs", "ev"], value: true }],
+        },
+        datasetId: "t1",
+      },
+      { supabase: client },
+    );
+    const rpc = present(queryAt(queries, 0));
+    expect(rpc.rpc).toBe("apply_row_changes");
+    expect(rpc.rpcArgs).toStrictEqual({
+      p_batch_id: null,
+      p_creates: [{ cells: [{ path: ["name"], value: "Kona" }], id: "r2" }],
+      p_dataset: "t1",
+      p_deletes: ["r3"],
+      p_updates: [{ entry: "r1", path: ["specs", "ev"], value: true }],
+    });
+  });
+
+  it("fetchRowsPage pages by keyset and asks for the total only on the first page", async () => {
+    const { client, queries, respond } = stubSupabase();
+    respond(() => ({ data: { has_more: false, next_cursor: null, rows: [] } }));
+    await fetchRowsPage(
+      { datasetId: "t1", sort: [{ dir: "desc", path: "price" }] },
+      { supabase: client },
+    );
+    await fetchRowsPage({ cursor: { id: "r9", k: [3] }, datasetId: "t1" }, { supabase: client });
+    expect(present(queryAt(queries, 0)).rpcArgs).toStrictEqual({
+      p_cursor: null,
+      p_dataset: "t1",
+      p_filters: null,
+      p_limit: 200,
+      p_sort: [{ dir: "desc", path: "price" }],
+      p_with_total: true,
+    });
+    expect(present(queryAt(queries, 1)).rpcArgs).toMatchObject({
+      p_cursor: { id: "r9", k: [3] },
+      p_with_total: false,
+    });
+  });
+
+  it("addField refuses a blank name and passes parent and position", async () => {
+    const { client, queries, respond } = stubSupabase();
+    await expect(
+      addField({ datasetId: "t1", name: " ", type: "text" }, { supabase: client }),
+    ).rejects.toThrow(/needs a name/);
+    respond(() => ({ data: "f9" }));
+    await addField(
+      { datasetId: "t1", name: "Range", parentId: "f1", position: 1.5, type: "integer" },
+      { supabase: client },
+    );
+    expect(present(queryAt(queries, 0)).rpcArgs).toStrictEqual({
+      p_config: {},
+      p_dataset: "t1",
+      p_name: "Range",
+      p_parent: "f1",
+      p_position: 1.5,
+      p_type: "integer",
+    });
   });
 });

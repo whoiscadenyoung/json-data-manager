@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { TableBodyPreview } from "#/features/bases";
+import { TableGrid } from "#/features/bases";
 
-// `layout` = the table layout to open (a table_layouts id; phase 4 adds the
-// layout switcher — until then the table renders its read-only preview).
+// `layout` = the table layout to open (a table_layouts id; saved layouts land
+// in phase 8 — until then the grid keeps its view state locally).
 const searchSchema = z.object({
   layout: z.string().optional(),
 });
@@ -17,5 +17,5 @@ export const Route = createFileRoute("/projects/$projectId/bases/$baseId/$tableI
 
 function TablePage() {
   const { tableId } = Route.useParams();
-  return <TableBodyPreview key={tableId} tableId={tableId} />;
+  return <TableGrid key={tableId} tableId={tableId} />;
 }

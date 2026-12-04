@@ -68,7 +68,9 @@ export function DataTableRowContextMenu({
 
   return (
     <ContextMenu onOpenChange={setOpen}>
-      <ContextMenuTrigger>{anchoredTrigger}</ContextMenuTrigger>
+      {/* Base UI: render the row itself as the trigger — a wrapping <div>
+          inside <tbody> breaks the table layout (Radix used asChild). */}
+      <ContextMenuTrigger render={anchoredTrigger as React.ReactElement} />
       <ContextMenuContent className={className}>
         <DataTableRowMenuScope row={row} surface="context">
           {children}
