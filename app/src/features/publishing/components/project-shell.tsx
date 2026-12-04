@@ -30,6 +30,9 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
@@ -50,6 +53,7 @@ import {
   Network,
   Plus,
   Settings,
+  Table2,
   Users,
   Workflow,
 } from "lucide-react";
@@ -60,6 +64,7 @@ import type { VisibilityLevel } from "#/lib/store/visibility";
 import { useSession } from "@/integrations/supabase/provider";
 import { errorMessage } from "@/lib/errors";
 import * as appsStore from "@/lib/store/apps";
+import * as basesStore from "@/lib/store/bases";
 import * as datasetsStore from "@/lib/store/datasets";
 import * as mapsStore from "@/lib/store/maps";
 import {
@@ -149,6 +154,7 @@ function useRail(editor: boolean): [boolean, (next: boolean) => void] {
 const PROJECT_SECTIONS = [
   { key: "", to: "/projects/$projectId" },
   { key: "apps", to: "/projects/$projectId/apps" },
+  { key: "bases", to: "/projects/$projectId/bases" },
   { key: "catalog", to: "/projects/$projectId/catalog" },
   { key: "create", to: "/projects/$projectId/create" },
   { key: "lineage", to: "/projects/$projectId/lineage" },
@@ -179,6 +185,9 @@ function switcherSectionOf(rest: string): ProjectSection {
   if (rest.startsWith("/apps/")) {
     return "apps";
   }
+  if (rest.startsWith("/bases/")) {
+    return "bases";
+  }
   const match = PROJECT_SECTIONS.find((row) => row.key !== "" && `/${row.key}` === rest);
   return match === undefined ? "" : match.key;
 }
@@ -190,7 +199,8 @@ function parentCrumb(rest: string):
       to:
         | "/projects/$projectId/catalog"
         | "/projects/$projectId/maps"
-        | "/projects/$projectId/apps";
+        | "/projects/$projectId/apps"
+        | "/projects/$projectId/bases";
     }
   | undefined {
   if (rest.startsWith("/datasets/") || rest.startsWith("/views/")) {
@@ -202,27 +212,32 @@ function parentCrumb(rest: string):
   if (rest.startsWith("/apps/")) {
     return { label: "Apps", to: "/projects/$projectId/apps" };
   }
+  if (rest.startsWith("/bases/")) {
+    return { label: "Bases", to: "/projects/$projectId/bases" };
+  }
   return undefined;
 }
 
+/** Detail-page prefixes and the label used until the page's own name loads. */
+const DETAIL_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ["/maps/", "Map"],
+  ["/apps/", "App"],
+  ["/datasets/", "Dataset"],
+  ["/views/", "View"],
+  ["/bases/", "Base"],
+];
+
 /** Section label for the breadcrumb, from the pathname below the project. */
 function sectionLabel(rest: string, name: string | undefined): string {
-  if (rest.startsWith("/maps/")) {
-    return name ?? "Map";
-  }
-  if (rest.startsWith("/apps/")) {
-    return name ?? "App";
-  }
-  if (rest.startsWith("/datasets/")) {
-    return name ?? "Dataset";
-  }
-  if (rest.startsWith("/views/")) {
-    return name ?? "View";
+  const detail = DETAIL_LABELS.find(([prefix]) => rest.startsWith(prefix));
+  if (detail !== undefined) {
+    return name ?? detail[1];
   }
   const labels: Record<string, string> = {
     "": "Overview",
     "/scratch": "Scratch query",
     "/apps": "Apps",
+    "/bases": "Bases",
     "/catalog": "Catalog",
     "/create": "Add dataset",
     "/lineage": "Lineage",
@@ -384,6 +399,10 @@ function ProjectShellBody({
     myMembershipQuery = useQuery(listMineQueryOptions({ userId })),
     mapsQuery = useQuery({ ...mapsStore.listForProjectQueryOptions({ projectId }) }),
     appsQuery = useQuery({ ...appsStore.listForProjectQueryOptions({ projectId }) }),
+    basesQuery = useQuery(basesStore.listForProjectQueryOptions({ projectId })),
+    baseTableIds = new Set(
+      useQuery(basesStore.listProjectTableIdsQueryOptions({ projectId })).data ?? [],
+    ),
     datasetId =
       rest.startsWith("/datasets/") || rest.startsWith("/views/") ? (rest.split("/")[2] ?? "") : "",
     datasetQuery = useQuery({
@@ -466,6 +485,7 @@ function ProjectShellBody({
     catalog = catalogQuery.data ?? [],
     maps = mapsQuery.data ?? [],
     apps = appsQuery.data ?? [],
+    bases = basesQuery.data ?? [],
     addedDatasetIds = new Set(
       catalog
         .filter((row) => row.artifact.artifactKind === "dataset")
@@ -473,15 +493,18 @@ function ProjectShellBody({
     ),
     currentMap = maps.find((map) => rest === `/maps/${map.id}`),
     currentApp = apps.find((app) => rest.startsWith(`/apps/${app.id}`)),
+    currentBase = bases.find((row) => rest.startsWith(`/bases/${row.id}`)),
     currentDataset = datasetQuery.data === null ? undefined : datasetQuery.data,
     currentName =
-      currentMap === undefined
-        ? currentApp === undefined
-          ? currentDataset === undefined
-            ? undefined
-            : currentDataset.title
-          : currentApp.title
-        : currentMap.name,
+      currentBase !== undefined
+        ? currentBase.name
+        : currentMap === undefined
+          ? currentApp === undefined
+            ? currentDataset === undefined
+              ? undefined
+              : currentDataset.title
+            : currentApp.title
+          : currentMap.name,
     onDataset = datasetId !== "",
     parent = parentCrumb(rest),
     section = sectionLabel(rest, currentName),
@@ -557,7 +580,9 @@ function ProjectShellBody({
                 <SidebarMenu>
                   <ShellNavItem
                     active={rest === "/catalog" || onDataset}
-                    count={catalog.length}
+                    count={
+                      catalog.filter((row) => !baseTableIds.has(row.artifact.artifactId)).length
+                    }
                     icon={Database}
                     label="Catalog"
                     linkProps={{
@@ -565,6 +590,36 @@ function ProjectShellBody({
                       to: sectionTo("catalog"),
                     }}
                   />
+                  <ShellNavItem
+                    active={rest.startsWith("/bases")}
+                    count={bases.length}
+                    icon={Table2}
+                    label="Bases"
+                    linkProps={{
+                      params: { projectId },
+                      to: sectionTo("bases"),
+                    }}
+                  />
+                  {bases.length > 0 ? (
+                    <SidebarMenuSub>
+                      {bases.map((row) => (
+                        <SidebarMenuSubItem key={row.id}>
+                          <SidebarMenuSubButton
+                            isActive={rest.startsWith(`/bases/${row.id}`)}
+                            render={
+                              <Link
+                                params={{ baseId: row.id, projectId }}
+                                to="/projects/$projectId/bases/$baseId"
+                              />
+                            }
+                          >
+                            <span aria-hidden>{row.icon ?? "🗂️"}</span>
+                            <span>{row.name}</span>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  ) : null}
                   <ShellNavItem
                     active={rest === "/scratch"}
                     icon={FlaskConical}
@@ -720,6 +775,21 @@ function ProjectShellBody({
                       <Database className="mr-2 h-4 w-4" />
                       Dataset
                       <span className="ml-auto text-xs text-muted-foreground">add or create</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={!canEdit}
+                      onClick={() => {
+                        void navigate({
+                          params: { projectId },
+                          search: { new: true },
+                          to: "/projects/$projectId/bases",
+                        });
+                      }}
+                      title={canEdit ? undefined : VIEWER_REASON}
+                    >
+                      <Table2 className="mr-2 h-4 w-4" />
+                      Base
+                      <span className="ml-auto text-xs text-muted-foreground">linked tables</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       disabled={!canEdit}
