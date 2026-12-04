@@ -35,11 +35,15 @@ import { Route as ProjectsProjectIdPublishRouteImport } from './routes/projects/
 import { Route as ProjectsProjectIdScratchRouteImport } from './routes/projects/$projectId/scratch'
 import { Route as ProjectsProjectIdSettingsRouteImport } from './routes/projects/$projectId/settings'
 import { Route as ProjectsProjectIdAppsIndexRouteImport } from './routes/projects/$projectId/apps/index'
+import { Route as ProjectsProjectIdBasesIndexRouteImport } from './routes/projects/$projectId/bases/index'
+import { Route as ProjectsProjectIdBasesBaseIdRouteRouteImport } from './routes/projects/$projectId/bases/$baseId/route'
 import { Route as ProjectsProjectIdMapsIndexRouteImport } from './routes/projects/$projectId/maps/index'
 import { Route as ProjectsProjectIdMapsMapIdRouteImport } from './routes/projects/$projectId/maps/$mapId'
 import { Route as ProjectsProjectIdViewsViewIdRouteImport } from './routes/projects/$projectId/views/$viewId'
 import { Route as ProjectsProjectIdViewsNewRouteImport } from './routes/projects/$projectId/views/new'
 import { Route as ProjectsProjectIdAppsAppIdEditRouteImport } from './routes/projects/$projectId/apps/$appId/edit'
+import { Route as ProjectsProjectIdBasesBaseIdIndexRouteImport } from './routes/projects/$projectId/bases/$baseId/index'
+import { Route as ProjectsProjectIdBasesBaseIdTableIdRouteImport } from './routes/projects/$projectId/bases/$baseId/$tableId'
 import { Route as ProjectsProjectIdDatasetsDatasetIdIndexRouteImport } from './routes/projects/$projectId/datasets/$datasetId/index'
 import { Route as ProjectsProjectIdDatasetsDatasetIdEntryIdRouteImport } from './routes/projects/$projectId/datasets/$datasetId/$entryId'
 
@@ -182,6 +186,18 @@ const ProjectsProjectIdAppsIndexRoute =
     path: '/apps/',
     getParentRoute: () => ProjectsProjectIdRouteRoute,
   } as any)
+const ProjectsProjectIdBasesIndexRoute =
+  ProjectsProjectIdBasesIndexRouteImport.update({
+    id: '/bases/',
+    path: '/bases/',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
+const ProjectsProjectIdBasesBaseIdRouteRoute =
+  ProjectsProjectIdBasesBaseIdRouteRouteImport.update({
+    id: '/bases/$baseId',
+    path: '/bases/$baseId',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
 const ProjectsProjectIdMapsIndexRoute =
   ProjectsProjectIdMapsIndexRouteImport.update({
     id: '/maps/',
@@ -211,6 +227,18 @@ const ProjectsProjectIdAppsAppIdEditRoute =
     id: '/apps/$appId/edit',
     path: '/apps/$appId/edit',
     getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
+const ProjectsProjectIdBasesBaseIdIndexRoute =
+  ProjectsProjectIdBasesBaseIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => ProjectsProjectIdBasesBaseIdRouteRoute,
+  } as any)
+const ProjectsProjectIdBasesBaseIdTableIdRoute =
+  ProjectsProjectIdBasesBaseIdTableIdRouteImport.update({
+    id: '/$tableId',
+    path: '/$tableId',
+    getParentRoute: () => ProjectsProjectIdBasesBaseIdRouteRoute,
   } as any)
 const ProjectsProjectIdDatasetsDatasetIdIndexRoute =
   ProjectsProjectIdDatasetsDatasetIdIndexRouteImport.update({
@@ -251,13 +279,17 @@ export interface FileRoutesByFullPath {
   '/collections/$collectionId/': typeof CollectionsCollectionIdIndexRoute
   '/datasets/$datasetId/': typeof DatasetsDatasetIdIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/bases/$baseId': typeof ProjectsProjectIdBasesBaseIdRouteRouteWithChildren
   '/projects/$projectId/maps/$mapId': typeof ProjectsProjectIdMapsMapIdRoute
   '/projects/$projectId/views/$viewId': typeof ProjectsProjectIdViewsViewIdRoute
   '/projects/$projectId/views/new': typeof ProjectsProjectIdViewsNewRoute
   '/projects/$projectId/apps/': typeof ProjectsProjectIdAppsIndexRoute
+  '/projects/$projectId/bases/': typeof ProjectsProjectIdBasesIndexRoute
   '/projects/$projectId/maps/': typeof ProjectsProjectIdMapsIndexRoute
   '/projects/$projectId/apps/$appId/edit': typeof ProjectsProjectIdAppsAppIdEditRoute
+  '/projects/$projectId/bases/$baseId/$tableId': typeof ProjectsProjectIdBasesBaseIdTableIdRoute
   '/projects/$projectId/datasets/$datasetId/$entryId': typeof ProjectsProjectIdDatasetsDatasetIdEntryIdRoute
+  '/projects/$projectId/bases/$baseId/': typeof ProjectsProjectIdBasesBaseIdIndexRoute
   '/projects/$projectId/datasets/$datasetId/': typeof ProjectsProjectIdDatasetsDatasetIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -289,9 +321,12 @@ export interface FileRoutesByTo {
   '/projects/$projectId/views/$viewId': typeof ProjectsProjectIdViewsViewIdRoute
   '/projects/$projectId/views/new': typeof ProjectsProjectIdViewsNewRoute
   '/projects/$projectId/apps': typeof ProjectsProjectIdAppsIndexRoute
+  '/projects/$projectId/bases': typeof ProjectsProjectIdBasesIndexRoute
   '/projects/$projectId/maps': typeof ProjectsProjectIdMapsIndexRoute
   '/projects/$projectId/apps/$appId/edit': typeof ProjectsProjectIdAppsAppIdEditRoute
+  '/projects/$projectId/bases/$baseId/$tableId': typeof ProjectsProjectIdBasesBaseIdTableIdRoute
   '/projects/$projectId/datasets/$datasetId/$entryId': typeof ProjectsProjectIdDatasetsDatasetIdEntryIdRoute
+  '/projects/$projectId/bases/$baseId': typeof ProjectsProjectIdBasesBaseIdIndexRoute
   '/projects/$projectId/datasets/$datasetId': typeof ProjectsProjectIdDatasetsDatasetIdIndexRoute
 }
 export interface FileRoutesById {
@@ -321,13 +356,17 @@ export interface FileRoutesById {
   '/collections/$collectionId/': typeof CollectionsCollectionIdIndexRoute
   '/datasets/$datasetId/': typeof DatasetsDatasetIdIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/bases/$baseId': typeof ProjectsProjectIdBasesBaseIdRouteRouteWithChildren
   '/projects/$projectId/maps/$mapId': typeof ProjectsProjectIdMapsMapIdRoute
   '/projects/$projectId/views/$viewId': typeof ProjectsProjectIdViewsViewIdRoute
   '/projects/$projectId/views/new': typeof ProjectsProjectIdViewsNewRoute
   '/projects/$projectId/apps/': typeof ProjectsProjectIdAppsIndexRoute
+  '/projects/$projectId/bases/': typeof ProjectsProjectIdBasesIndexRoute
   '/projects/$projectId/maps/': typeof ProjectsProjectIdMapsIndexRoute
   '/projects/$projectId/apps/$appId/edit': typeof ProjectsProjectIdAppsAppIdEditRoute
+  '/projects/$projectId/bases/$baseId/$tableId': typeof ProjectsProjectIdBasesBaseIdTableIdRoute
   '/projects/$projectId/datasets/$datasetId/$entryId': typeof ProjectsProjectIdDatasetsDatasetIdEntryIdRoute
+  '/projects/$projectId/bases/$baseId/': typeof ProjectsProjectIdBasesBaseIdIndexRoute
   '/projects/$projectId/datasets/$datasetId/': typeof ProjectsProjectIdDatasetsDatasetIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -358,13 +397,17 @@ export interface FileRouteTypes {
     | '/collections/$collectionId/'
     | '/datasets/$datasetId/'
     | '/projects/$projectId/'
+    | '/projects/$projectId/bases/$baseId'
     | '/projects/$projectId/maps/$mapId'
     | '/projects/$projectId/views/$viewId'
     | '/projects/$projectId/views/new'
     | '/projects/$projectId/apps/'
+    | '/projects/$projectId/bases/'
     | '/projects/$projectId/maps/'
     | '/projects/$projectId/apps/$appId/edit'
+    | '/projects/$projectId/bases/$baseId/$tableId'
     | '/projects/$projectId/datasets/$datasetId/$entryId'
+    | '/projects/$projectId/bases/$baseId/'
     | '/projects/$projectId/datasets/$datasetId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -396,9 +439,12 @@ export interface FileRouteTypes {
     | '/projects/$projectId/views/$viewId'
     | '/projects/$projectId/views/new'
     | '/projects/$projectId/apps'
+    | '/projects/$projectId/bases'
     | '/projects/$projectId/maps'
     | '/projects/$projectId/apps/$appId/edit'
+    | '/projects/$projectId/bases/$baseId/$tableId'
     | '/projects/$projectId/datasets/$datasetId/$entryId'
+    | '/projects/$projectId/bases/$baseId'
     | '/projects/$projectId/datasets/$datasetId'
   id:
     | '__root__'
@@ -427,13 +473,17 @@ export interface FileRouteTypes {
     | '/collections/$collectionId/'
     | '/datasets/$datasetId/'
     | '/projects/$projectId/'
+    | '/projects/$projectId/bases/$baseId'
     | '/projects/$projectId/maps/$mapId'
     | '/projects/$projectId/views/$viewId'
     | '/projects/$projectId/views/new'
     | '/projects/$projectId/apps/'
+    | '/projects/$projectId/bases/'
     | '/projects/$projectId/maps/'
     | '/projects/$projectId/apps/$appId/edit'
+    | '/projects/$projectId/bases/$baseId/$tableId'
     | '/projects/$projectId/datasets/$datasetId/$entryId'
+    | '/projects/$projectId/bases/$baseId/'
     | '/projects/$projectId/datasets/$datasetId/'
   fileRoutesById: FileRoutesById
 }
@@ -641,6 +691,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdAppsIndexRouteImport
       parentRoute: typeof ProjectsProjectIdRouteRoute
     }
+    '/projects/$projectId/bases/': {
+      id: '/projects/$projectId/bases/'
+      path: '/bases'
+      fullPath: '/projects/$projectId/bases/'
+      preLoaderRoute: typeof ProjectsProjectIdBasesIndexRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/bases/$baseId': {
+      id: '/projects/$projectId/bases/$baseId'
+      path: '/bases/$baseId'
+      fullPath: '/projects/$projectId/bases/$baseId'
+      preLoaderRoute: typeof ProjectsProjectIdBasesBaseIdRouteRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
     '/projects/$projectId/maps/': {
       id: '/projects/$projectId/maps/'
       path: '/maps'
@@ -676,6 +740,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdAppsAppIdEditRouteImport
       parentRoute: typeof ProjectsProjectIdRouteRoute
     }
+    '/projects/$projectId/bases/$baseId/': {
+      id: '/projects/$projectId/bases/$baseId/'
+      path: '/'
+      fullPath: '/projects/$projectId/bases/$baseId/'
+      preLoaderRoute: typeof ProjectsProjectIdBasesBaseIdIndexRouteImport
+      parentRoute: typeof ProjectsProjectIdBasesBaseIdRouteRoute
+    }
+    '/projects/$projectId/bases/$baseId/$tableId': {
+      id: '/projects/$projectId/bases/$baseId/$tableId'
+      path: '/$tableId'
+      fullPath: '/projects/$projectId/bases/$baseId/$tableId'
+      preLoaderRoute: typeof ProjectsProjectIdBasesBaseIdTableIdRouteImport
+      parentRoute: typeof ProjectsProjectIdBasesBaseIdRouteRoute
+    }
     '/projects/$projectId/datasets/$datasetId/': {
       id: '/projects/$projectId/datasets/$datasetId/'
       path: '/datasets/$datasetId'
@@ -693,6 +771,24 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ProjectsProjectIdBasesBaseIdRouteRouteChildren {
+  ProjectsProjectIdBasesBaseIdTableIdRoute: typeof ProjectsProjectIdBasesBaseIdTableIdRoute
+  ProjectsProjectIdBasesBaseIdIndexRoute: typeof ProjectsProjectIdBasesBaseIdIndexRoute
+}
+
+const ProjectsProjectIdBasesBaseIdRouteRouteChildren: ProjectsProjectIdBasesBaseIdRouteRouteChildren =
+  {
+    ProjectsProjectIdBasesBaseIdTableIdRoute:
+      ProjectsProjectIdBasesBaseIdTableIdRoute,
+    ProjectsProjectIdBasesBaseIdIndexRoute:
+      ProjectsProjectIdBasesBaseIdIndexRoute,
+  }
+
+const ProjectsProjectIdBasesBaseIdRouteRouteWithChildren =
+  ProjectsProjectIdBasesBaseIdRouteRoute._addFileChildren(
+    ProjectsProjectIdBasesBaseIdRouteRouteChildren,
+  )
+
 interface ProjectsProjectIdRouteRouteChildren {
   ProjectsProjectIdCatalogRoute: typeof ProjectsProjectIdCatalogRoute
   ProjectsProjectIdCreateRoute: typeof ProjectsProjectIdCreateRoute
@@ -702,10 +798,12 @@ interface ProjectsProjectIdRouteRouteChildren {
   ProjectsProjectIdScratchRoute: typeof ProjectsProjectIdScratchRoute
   ProjectsProjectIdSettingsRoute: typeof ProjectsProjectIdSettingsRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
+  ProjectsProjectIdBasesBaseIdRouteRoute: typeof ProjectsProjectIdBasesBaseIdRouteRouteWithChildren
   ProjectsProjectIdMapsMapIdRoute: typeof ProjectsProjectIdMapsMapIdRoute
   ProjectsProjectIdViewsViewIdRoute: typeof ProjectsProjectIdViewsViewIdRoute
   ProjectsProjectIdViewsNewRoute: typeof ProjectsProjectIdViewsNewRoute
   ProjectsProjectIdAppsIndexRoute: typeof ProjectsProjectIdAppsIndexRoute
+  ProjectsProjectIdBasesIndexRoute: typeof ProjectsProjectIdBasesIndexRoute
   ProjectsProjectIdMapsIndexRoute: typeof ProjectsProjectIdMapsIndexRoute
   ProjectsProjectIdAppsAppIdEditRoute: typeof ProjectsProjectIdAppsAppIdEditRoute
   ProjectsProjectIdDatasetsDatasetIdEntryIdRoute: typeof ProjectsProjectIdDatasetsDatasetIdEntryIdRoute
@@ -722,10 +820,13 @@ const ProjectsProjectIdRouteRouteChildren: ProjectsProjectIdRouteRouteChildren =
     ProjectsProjectIdScratchRoute: ProjectsProjectIdScratchRoute,
     ProjectsProjectIdSettingsRoute: ProjectsProjectIdSettingsRoute,
     ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
+    ProjectsProjectIdBasesBaseIdRouteRoute:
+      ProjectsProjectIdBasesBaseIdRouteRouteWithChildren,
     ProjectsProjectIdMapsMapIdRoute: ProjectsProjectIdMapsMapIdRoute,
     ProjectsProjectIdViewsViewIdRoute: ProjectsProjectIdViewsViewIdRoute,
     ProjectsProjectIdViewsNewRoute: ProjectsProjectIdViewsNewRoute,
     ProjectsProjectIdAppsIndexRoute: ProjectsProjectIdAppsIndexRoute,
+    ProjectsProjectIdBasesIndexRoute: ProjectsProjectIdBasesIndexRoute,
     ProjectsProjectIdMapsIndexRoute: ProjectsProjectIdMapsIndexRoute,
     ProjectsProjectIdAppsAppIdEditRoute: ProjectsProjectIdAppsAppIdEditRoute,
     ProjectsProjectIdDatasetsDatasetIdEntryIdRoute:

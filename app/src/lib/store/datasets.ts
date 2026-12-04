@@ -96,6 +96,8 @@ export interface DatasetRow {
   mapTileArchiveBuiltVersion: number | null;
   mapTileArchiveFormat: number | null;
   groupId: string | null;
+  /** The base this dataset is a table of (Bases, 0038); null/absent = a standalone dataset. */
+  baseId?: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -203,6 +205,7 @@ export const DATASET_FULL_SELECT = [
   "mapTileArchiveBuiltVersion:map_tile_archive_built_version",
   "mapTileArchiveFormat:map_tile_archive_format",
   "groupId:group_id",
+  "baseId:base_id",
   "createdBy:created_by",
   "createdAt:created_at",
   "updatedAt:updated_at",

@@ -74,6 +74,7 @@ import {
   type TreeFolder,
 } from "../lib/catalog-tree";
 import { VIEWER_REASON } from "../lib/viewer-posture";
+import { CatalogBases } from "./catalog-bases";
 import { DeleteFolderDialog, FolderNameDialog, MoveDialog } from "./catalog-dialogs";
 import {
   CatalogFolderRow,
@@ -160,7 +161,14 @@ function useCatalogData(projectId: string, catalog: CatalogRow[]) {
     summaries = useQuery(listViewSummariesQueryOptions()),
     datasetsById = new Map((datasetsQuery.data ?? []).map((dataset) => [dataset.id, dataset])),
     viewsById = new Map((summaries.data ?? []).map((view) => [view.id, view])),
-    rows = catalog.filter((row) => row.artifact.artifactKind === "dataset"),
+    // Base tables are listed under their base (the Bases strip), not as loose datasets.
+    rows = catalog.filter((row) => {
+      if (row.artifact.artifactKind !== "dataset") {
+        return false;
+      }
+      const dataset = datasetsById.get(row.artifact.artifactId);
+      return dataset === undefined || dataset.baseId === null || dataset.baseId === undefined;
+    }),
     artifactIds = rows.map((row) => row.artifact.artifactId),
     sourceIds = artifactIds.filter((id) => isSource(datasetsById, id)),
     viewIds = artifactIds.filter((id) => viewsById.has(id)),
@@ -697,6 +705,7 @@ export function ProjectCatalog() {
           <ToggleGroupItem value="view">Views</ToggleGroupItem>
         </ToggleGroup>
       </div>
+      {folderId === null && !searching ? <CatalogBases projectId={projectId} /> : null}
       <div className="rounded-lg border">
         <Table className="table-fixed">
           <TableHeader>

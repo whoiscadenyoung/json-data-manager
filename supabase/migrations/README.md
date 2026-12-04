@@ -52,3 +52,7 @@ Third-party extensions install into the `extensions` schema.
 - `0043_bases_rpcs.sql` — schema RPCs (`create_base_table`, `add_field`, `rename_field`,
   `update_field`, `change_field_type`, `move_field`, `set_primary_field`, `delete_field`), data RPCs
   (`set_cell`, `set_cells`, `set_links`) and the `table_rows` read.
+- `0044_base_shell.sql` — base shell (#373): the creator's `base_members` owner row (birth trigger),
+  base tables kept in lockstep as owned `project_artifacts` memberships of the base's project (and
+  never removable on their own), `create_base` (base + first blank table) and the owner-only
+  `base_invite_resolve` email lookup.
