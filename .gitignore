@@ -35,4 +35,6 @@ docs/local-test-accounts.md
 docker-compose.override.yml
 
 # Seed snapshots (scripts/seed) — password hashes + data files.
-seed-data/
+# The CAV sample sheet is public demo data (Bases phase 7 acceptance, #378).
+seed-data/*
+!seed-data/cav-features-sample.csv
