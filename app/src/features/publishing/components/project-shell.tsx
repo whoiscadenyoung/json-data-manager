@@ -696,7 +696,8 @@ function ProjectShellBody({
           </SidebarContent>
           <SidebarRail />
         </Sidebar>
-        <SidebarInset>
+        {/* min-w-0: a flex-row child defaults to min-width:auto and grows to its widest content (the base grid), pushing toolbars past the viewport. */}
+        <SidebarInset className="min-w-0">
           <header
             className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-4"
             data-testid="project-toolbar"
