@@ -466,7 +466,8 @@ export interface RowFilter {
     | "has_any"
     | "has_all"
     | "is_empty"
-    | "is_not_empty";
+    | "is_not_empty"
+    | "linked_to";
   value?: JsonValue;
 }
 
@@ -508,30 +509,56 @@ export interface CellWrite {
   value: JsonValue;
 }
 
+/**
+ * One created row. `dataset` names another table of the same base (a record
+ * created inline from the record picker or a link paste); `primary` sets
+ * that table's primary field.
+ */
+export interface RowCreate {
+  id: string;
+  cells: CellWrite[];
+  dataset?: string;
+  primary?: string;
+}
+
+/** One link write: the row's whole linked list for one link field, in order (`set_links`). */
+export interface LinkWrite {
+  entry: string;
+  field: string;
+  to: string[];
+}
+
 /** One grid action's row changes — sent as ONE `apply_row_changes` call (= one change_log batch). */
 export interface RowChanges {
-  creates: Array<{ id: string; cells: CellWrite[] }>;
+  creates: RowCreate[];
   updates: Array<{ entry: string } & CellWrite>;
   deletes: string[];
+  links: LinkWrite[];
 }
 
 export interface RowChangesResult {
   created: string[];
   updated: number;
   deleted: number;
+  linked: number;
   batch_id: string;
 }
 
 export function isEmptyRowChanges(changes: RowChanges): boolean {
   return (
-    changes.creates.length === 0 && changes.updates.length === 0 && changes.deletes.length === 0
+    changes.creates.length === 0 &&
+    changes.updates.length === 0 &&
+    changes.deletes.length === 0 &&
+    changes.links.length === 0
   );
 }
 
 /**
- * Applies one grid action (contributor+): creates, cell updates and deletes in
- * one transaction and one change_log batch (0045). Every cell goes through
- * `set_cell` (path checks, select options, validation). Raises on denial.
+ * Applies one grid action (contributor+): creates (also in other tables of
+ * the base), cell updates, deletes and link writes in one transaction and
+ * one change_log batch (0045/0046). Every cell goes through `set_cell` (path
+ * checks, select options, validation), every link list through `set_links`
+ * (both sides' cardinality). Raises on denial.
  */
 export async function applyRowChanges(
   args: { datasetId: string; changes: RowChanges; batchId?: string },
@@ -543,9 +570,73 @@ export async function applyRowChanges(
       p_creates: args.changes.creates,
       p_dataset: args.datasetId,
       p_deletes: args.changes.deletes,
+      p_links: args.changes.links,
       p_updates: args.changes.updates,
     }),
   );
+}
+
+/** A linked record as the grid and picker show it (its table's primary field as the label). */
+export interface LinkedRecord {
+  id: string;
+  label: string | null;
+}
+
+/**
+ * The record picker's search (0046 `link_candidates`): rows of a link field's
+ * target table whose primary field contains `query` (prefix matches first).
+ */
+export async function linkCandidates(
+  args: { fieldId: string; query: string; limit?: number; exclude?: readonly string[] },
+  options?: StoreOptions,
+): Promise<LinkedRecord[]> {
+  return await queryScalar<LinkedRecord[]>(
+    clientOf(options).rpc("link_candidates", {
+      p_exclude: args.exclude ?? [],
+      p_field: args.fieldId,
+      p_limit: args.limit ?? 20,
+      p_query: args.query,
+    }),
+  );
+}
+
+/** One pasted label against the target's primary field (`id` null = no record has it). */
+export interface LabelMatch {
+  label: string;
+  id: string | null;
+  matched: string | null;
+}
+
+/** Pasted text → links (0046 `link_match_labels`): case/space-insensitive exact primary-field matches. */
+export async function matchLinkLabels(
+  args: { fieldId: string; labels: readonly string[] },
+  options?: StoreOptions,
+): Promise<LabelMatch[]> {
+  if (args.labels.length === 0) {
+    return [];
+  }
+  return await queryScalar<LabelMatch[]>(
+    clientOf(options).rpc("link_match_labels", { p_field: args.fieldId, p_labels: args.labels }),
+  );
+}
+
+/** Specific rows of a table through `table_rows` (fresh link labels and computed values after a write). */
+export async function fetchRowsById(
+  args: { datasetId: string; ids: readonly string[] },
+  options?: StoreOptions,
+): Promise<TableRow[]> {
+  if (args.ids.length === 0) {
+    return [];
+  }
+  const page = await fetchRowsPage(
+    {
+      datasetId: args.datasetId,
+      filters: [{ op: "in", path: "_id", value: [...args.ids] }],
+      limit: Math.min(args.ids.length, 1000),
+    },
+    options,
+  );
+  return page.rows;
 }
 
 /** Adds a field (manager+). `position` orders it among its siblings. Returns the field id. */

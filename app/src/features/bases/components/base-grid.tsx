@@ -40,7 +40,7 @@ import {
 import { readOnlyGrid } from "../lib/grid-readonly";
 import { BaseGridCell, BaseReadonlyCell } from "./grid-cells";
 import { GridColumnHeader, type ColumnActions } from "./grid-header";
-import { useGridSync } from "./use-grid-sync";
+import { useGridSync, type ConfirmCreate } from "./use-grid-sync";
 
 const ROW_HEIGHT = 37;
 /** No practical cap: the grid streams pages on scroll (keyset), paste may append. */
@@ -50,6 +50,7 @@ const WIDTH: Partial<Record<GridColumn["kind"], number>> = {
   checkbox: 90,
   date: 130,
   datetime: 190,
+  link: 220,
   long_text: 260,
   multi_select: 220,
   number: 120,
@@ -121,7 +122,6 @@ function dataColumn(column: GridColumn, ctx: ColumnContext): DataTableColumnDef<
   const renderReadonly = (row: BaseGridRow) => (
     <BaseReadonlyCell
       cell={cellOf(row, column.id)}
-      column={column}
       onExpand={
         column.expandable
           ? () => {
@@ -298,6 +298,8 @@ export interface BaseGridProps {
   onExpand: (path: string) => void;
   /** A write or read failed: reload the table from the database. */
   onError: (error: unknown) => void;
+  /** Pasted link labels matched no record: create them? */
+  confirmCreate: ConfirmCreate;
   toolbar: ReactNode;
 }
 
@@ -325,6 +327,7 @@ export function BaseGrid(props: BaseGridProps) {
   const grid = useMemo(() => (canEditData ? engine : readOnlyGrid(engine)), [canEditData, engine]);
   const sync = useGridSync({
     columns: allColumns,
+    confirmCreate: props.confirmCreate,
     datasetId,
     enabled: canEditData,
     grid: engine,
