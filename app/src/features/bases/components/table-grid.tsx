@@ -14,7 +14,7 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import * as basesStore from "@/lib/store/bases";
-import type { BaseTableRow, RowFilter, RowSort } from "@/lib/store/bases";
+import type { BaseTableRow, RowFilter, RowSort, TableLayoutRow } from "@/lib/store/bases";
 
 import {
   allColumnsOf,
@@ -23,12 +23,20 @@ import {
   valueAt,
   type GridColumn,
 } from "../lib/grid-model";
+import {
+  EMPTY_LAYOUT,
+  effectiveSort,
+  parseLayoutConfig,
+  type LayoutConfig,
+} from "../lib/layout-config";
 import { AddFieldDialog, type NewField } from "./add-field-dialog";
 import { useBaseShell } from "./base-context";
 import { BaseGrid } from "./base-grid";
 import { CreateMissingDialog, useConfirmCreate } from "./create-missing-dialog";
 import { ChangeTypeDialog, DeleteFieldDialog, describeFilter, FilterDialog } from "./grid-dialogs";
 import type { ColumnActions } from "./grid-header";
+import { CardLayout } from "./layouts/card-layout";
+import { LayoutBar } from "./layouts/layout-bar";
 import { OpenRecordContext, type OpenRecord } from "./link-cell";
 import { NameDialog } from "./name-dialog";
 
@@ -214,19 +222,92 @@ function useSchemaWrite() {
  * hook (phase 5's record peek).
  */
 export function TableGrid({
+  layoutId,
+  onLayoutChange,
   onOpenRecord,
   tableId,
 }: {
+  /** The saved layout to open (`?layout=`); undefined = the unsaved default grid. */
+  layoutId?: string;
+  onLayoutChange?: (layoutId: string | undefined) => void;
+  onOpenRecord?: OpenRecord;
+  tableId: string;
+}) {
+  const layoutsQuery = useQuery(basesStore.listLayoutsQueryOptions({ datasetId: tableId }));
+  if (layoutsQuery.data === undefined) {
+    return layoutsQuery.isError ? (
+      <p className="p-6 text-sm text-destructive">The layouts couldn't be loaded.</p>
+    ) : (
+      <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+    );
+  }
+  const layout = layoutsQuery.data.find((candidate) => candidate.id === layoutId) ?? null;
+  return (
+    <TableView
+      key={layout === null ? "default" : layout.id}
+      layout={layout}
+      layouts={layoutsQuery.data}
+      onLayoutChange={onLayoutChange ?? (() => undefined)}
+      onOpenRecord={onOpenRecord}
+      tableId={tableId}
+    />
+  );
+}
+
+function setter<K extends keyof LayoutConfig>(
+  setView: (update: (view: LayoutConfig) => LayoutConfig) => void,
+  key: K,
+) {
+  return (next: LayoutConfig[K] | ((current: LayoutConfig[K]) => LayoutConfig[K])) => {
+    setView((view) => ({
+      ...view,
+      [key]:
+        typeof next === "function"
+          ? (next as (c: LayoutConfig[K]) => LayoutConfig[K])(view[key])
+          : next,
+    }));
+  };
+}
+
+function TableView({
+  layout,
+  layouts,
+  onLayoutChange,
+  onOpenRecord,
+  tableId,
+}: {
+  layout: TableLayoutRow | null;
+  layouts: TableLayoutRow[];
+  onLayoutChange: (layoutId: string | undefined) => void;
   onOpenRecord?: OpenRecord;
   tableId: string;
 }) {
   const { access, tables } = useBaseShell();
   const table = tables.find((candidate) => candidate.id === tableId);
   const fieldsQuery = useQuery(basesStore.listFieldsQueryOptions({ datasetId: tableId }));
-  const [sort, setSort] = useState<RowSort[]>([]);
-  const [filters, setFilters] = useState<RowFilter[]>([]);
-  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const saved = useMemo(
+    () => (layout === null ? EMPTY_LAYOUT : parseLayoutConfig(layout.config)),
+    [layout],
+  );
+  const [view, setView] = useState<LayoutConfig>(saved);
+  const sort = useMemo(() => effectiveSort(view), [view]);
+  const filters = view.filters;
+  const hidden = useMemo(() => new Set(view.hidden), [view.hidden]);
+  const expanded = useMemo(() => new Set(view.expanded), [view.expanded]);
+  // stable: they only call setView
+  const { setExpanded, setFilters, setHidden, setSort } = useMemo(
+    () => ({
+      setExpanded: (update: (current: Set<string>) => Set<string>) => {
+        setView((current) => ({ ...current, expanded: [...update(new Set(current.expanded))] }));
+      },
+      setFilters: setter(setView, "filters"),
+      setHidden: (update: (current: Set<string>) => Set<string>) => {
+        setView((current) => ({ ...current, hidden: [...update(new Set(current.hidden))] }));
+      },
+      setSort: setter(setView, "sort"),
+    }),
+    [],
+  );
   const [reload, setReload] = useState(0);
   const [dialog, setDialog] = useState<GridDialog | null>(null);
   const { busy, run } = useSchemaWrite();
@@ -304,11 +385,14 @@ export function TableGrid({
         setExpanded((current) => toggled(current, path));
       },
     }),
-    [fields],
+    [fields, setExpanded, setHidden, setSort],
   );
-  const onExpand = useCallback((path: string) => {
-    setExpanded((current) => toggled(current, path));
-  }, []);
+  const onExpand = useCallback(
+    (path: string) => {
+      setExpanded((current) => toggled(current, path));
+    },
+    [setExpanded],
+  );
   const onAddField = useCallback(() => {
     setDialog({ kind: "add", parentId: null, position: undefined, where: "at the end" });
   }, []);
@@ -320,6 +404,7 @@ export function TableGrid({
       </p>
     );
   }
+  const kind = layout === null ? "grid" : layout.kind;
   if (fieldsQuery.isError || pageQuery.isError) {
     return <p className="p-6 text-sm text-destructive">The rows couldn't be loaded.</p>;
   }
@@ -338,40 +423,71 @@ export function TableGrid({
 
   return (
     <OpenRecordContext value={onOpenRecord ?? null}>
-      <div className="flex h-full min-h-0 flex-col p-4" data-testid="table-grid">
-        <BaseGrid
-          actions={actions}
-          allColumns={allColumns}
-          canEditData={access.canEditData}
-          canEditSchema={access.canEditSchema}
-          columns={columns}
-          confirmCreate={confirm.ask}
-          datasetId={tableId}
-          filters={filters}
-          firstPage={pageQuery.data}
-          key={`${JSON.stringify(pageKey)}-${String(pageQuery.dataUpdatedAt)}`}
-          onAddField={onAddField}
-          onError={onError}
-          onExpand={onExpand}
-          sort={sort}
-          toolbar={
-            <ViewChips
-              columns={allColumns}
-              filters={filters}
-              hidden={hidden}
-              onClearSort={() => {
-                setSort([]);
-              }}
-              onRemoveFilter={(index) => {
-                setFilters((current) => current.filter((_, at) => at !== index));
-              }}
-              onShow={(id) => {
-                setHidden((current) => (id === null ? new Set() : toggled(current, id)));
-              }}
-              sort={sort}
-            />
-          }
+      <div className="flex h-full min-h-0 flex-col gap-2 p-4" data-testid="table-grid">
+        <LayoutBar
+          active={layout}
+          canShare={access.canEditSchema}
+          canSave={access.canEditData}
+          fields={fields}
+          layouts={layouts}
+          onSelect={onLayoutChange}
+          onSetView={setView}
+          saved={saved}
+          tableId={tableId}
+          view={view}
         />
+        {kind === "gallery" || kind === "kanban" ? (
+          <CardLayout
+            canEditData={access.canEditData}
+            fields={fields}
+            filters={filters}
+            kind={kind}
+            onOpenRecord={onOpenRecord}
+            primaryFieldId={primaryFieldId}
+            sort={sort}
+            tableId={tableId}
+            view={view}
+          />
+        ) : null}
+        <div className={kind === "grid" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <BaseGrid
+            actions={actions}
+            allColumns={allColumns}
+            canEditData={access.canEditData}
+            canEditSchema={access.canEditSchema}
+            columns={columns}
+            confirmCreate={confirm.ask}
+            datasetId={tableId}
+            filters={filters}
+            firstPage={pageQuery.data}
+            key={`${JSON.stringify(pageKey)}-${String(pageQuery.dataUpdatedAt)}`}
+            onAddField={onAddField}
+            onError={onError}
+            onExpand={onExpand}
+            sort={sort}
+            toolbar={
+              <ViewChips
+                columns={allColumns}
+                filters={filters}
+                hidden={hidden}
+                onClearSort={() => {
+                  setSort([]);
+                }}
+                onRemoveFilter={(index) => {
+                  setFilters((current) => current.filter((_, at) => at !== index));
+                }}
+                onShow={(id) => {
+                  setHidden((current) => (id === null ? new Set() : toggled(current, id)));
+                }}
+                sort={sort}
+              />
+            }
+            onWidthsChange={(widths) => {
+              setView((current) => ({ ...current, widths }));
+            }}
+            widths={view.widths}
+          />
+        </div>
         <GridDialogs
           busy={busy}
           dialog={dialog}
