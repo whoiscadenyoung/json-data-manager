@@ -982,3 +982,113 @@ export async function deleteLayout(
   );
   return rows.length;
 }
+
+// ---------------------------------------------------------------------------
+// Base versions + publishing (Bases phase 9, #380; 0049)
+// ---------------------------------------------------------------------------
+
+export interface BaseVersionRow {
+  id: string;
+  baseId: string;
+  number: number;
+  label: string;
+  mark: number;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export interface BaseVersionTableRow {
+  versionId: string;
+  datasetId: string;
+  datasetVersionId: string;
+  title: string;
+  primaryFieldId: string | null;
+  fields: FieldRow[];
+}
+
+/** A base's versions, newest first (everyone with access). */
+export function listBaseVersionsQueryOptions(args: { baseId: string }, options?: StoreOptions) {
+  return queryOptions({
+    queryKey: ["bases", "versions", args],
+    queryFn: async () =>
+      await queryRows<BaseVersionRow>(
+        clientOf(options)
+          .from("base_versions")
+          .select("id,baseId:base_id,number,label,mark,createdBy:created_by,createdAt:created_at")
+          .eq("base_id", args.baseId)
+          .order("number", { ascending: false })
+          .limit(CATALOG_READ_LIMIT),
+      ),
+  });
+}
+
+/** A version's tables (frozen field trees + the dataset version holding its rows). */
+export function baseVersionTablesQueryOptions(args: { versionId: string }, options?: StoreOptions) {
+  return queryOptions({
+    queryKey: ["bases", "versionTables", args],
+    queryFn: async () =>
+      await queryRows<BaseVersionTableRow>(
+        clientOf(options)
+          .from("base_version_tables")
+          .select(
+            "versionId:version_id,datasetId:dataset_id,datasetVersionId:dataset_version_id,title,primaryFieldId:primary_field_id,fields",
+          )
+          .eq("version_id", args.versionId)
+          .limit(CATALOG_READ_LIMIT),
+      ),
+  });
+}
+
+/** Publishes the whole base as a new version (manager+). Returns the version id. */
+export async function publishBase(
+  args: { baseId: string; label?: string },
+  options?: StoreOptions,
+): Promise<string> {
+  return await queryScalar<string>(
+    clientOf(options).rpc("publish_base", { p_base: args.baseId, p_label: args.label ?? null }),
+  );
+}
+
+/** Back to draft (manager+); versions stay. */
+export async function unpublishBase(
+  args: { baseId: string },
+  options?: StoreOptions,
+): Promise<void> {
+  await queryScalar<null>(clientOf(options).rpc("unpublish_base", { p_base: args.baseId }));
+}
+
+export interface BaseVersionDiff {
+  total: number;
+  by_table: Record<string, Partial<Record<ChangeLogRow["op"], number>>>;
+  rows: ChangeLogRow[];
+}
+
+/** The change_log between two versions (null from = the start; null to = now). */
+export async function baseVersionDiff(
+  args: { baseId: string; fromVersionId: string | null; toVersionId: string | null },
+  options?: StoreOptions,
+): Promise<BaseVersionDiff> {
+  return await queryScalar<BaseVersionDiff>(
+    clientOf(options).rpc("base_version_diff", {
+      p_base: args.baseId,
+      p_from: args.fromVersionId,
+      p_limit: 500,
+      p_to: args.toVersionId,
+    }),
+  );
+}
+
+/** One page of a version's frozen rows for a table (links resolved from the snapshot). */
+export async function baseVersionRows(
+  args: { versionId: string; datasetId: string; limit?: number; offset?: number },
+  options?: StoreOptions,
+): Promise<{ total: number; rows: Array<Pick<TableRow, "id" | "data" | "links">> }> {
+  return await queryScalar(
+    clientOf(options).rpc("base_version_rows", {
+      p_dataset: args.datasetId,
+      p_limit: args.limit ?? 200,
+      p_offset: args.offset ?? 0,
+      p_version: args.versionId,
+    }),
+  );
+}

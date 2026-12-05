@@ -90,3 +90,4 @@
 - [Bases phase 6 lessons](bases-phase6-lessons.md) — 2026-12-05 #377 (0047): batch GUC is transaction-local (reverts mint a fresh batch; int tests need explicit batch ids), re-insert deleted rows before re-linking, Ctrl+Z remembers its reverts
 - [Bases phase 7 lessons](bases-phase7-lessons.md) — 2026-12-05 #378 (0048): pg_safeupdate refuses bare DELETE via PostgREST, step created_at for same-transaction inserts, one import/export payload, CSV tests need jsdom
 - [Bases phase 8 lessons](bases-phase8-lessons.md) — 2026-12-05 #379: layouts need no migration (0040 RLS + table_rows(p_layout)), view keyed on layout id, controlled columnSizing, group = sort-first
+- [Bases phase 9 lessons](bases-phase9-lessons.md) — 2026-12-05 #380 (0049): base version = publish_version per table + snapshot at a change_log mark; tag each table version base:<n> or retention retires it
