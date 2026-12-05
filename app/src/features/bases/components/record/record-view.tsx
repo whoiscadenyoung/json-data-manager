@@ -54,11 +54,24 @@ export interface RecordContext {
   confirmCreate: ConfirmCreate;
   /** Adds a field under an Object or a List's Object item (managers). */
   onAddChild: (parent: FieldDef) => void;
+  /** "Who changed this": the last change per field path, as hover text. */
+  changedBy?: (path: string) => string | null;
 }
 
-function Row({ children, field, wide }: { children: ReactNode; field: FieldDef; wide?: boolean }) {
+function Row({
+  changedBy,
+  children,
+  field,
+  wide,
+}: {
+  changedBy?: string | null;
+  children: ReactNode;
+  field: FieldDef;
+  wide?: boolean;
+}) {
+  const hover = [TYPE_LABEL[field.type], changedBy].filter(Boolean).join(" · ");
   const label = (
-    <div className="pt-1.5 text-xs text-muted-foreground" title={TYPE_LABEL[field.type]}>
+    <div className="pt-1.5 text-xs text-muted-foreground" title={hover}>
       {field.name}
     </div>
   );
@@ -310,8 +323,9 @@ function Property({ ctx, field, path }: { ctx: RecordContext; field: FieldDef; p
       </Row>
     );
   }
+  const changedBy = ctx.changedBy === undefined ? null : ctx.changedBy(here.join("."));
   return (
-    <Row field={field} wide={field.type === "rich_text"}>
+    <Row changedBy={changedBy} field={field} wide={field.type === "rich_text"}>
       <PropertyEditor
         canAddOptions={ctx.canEditSchema}
         canEdit={ctx.canEditData}

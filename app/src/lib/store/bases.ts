@@ -720,3 +720,129 @@ export async function deleteField(
 ): Promise<void> {
   await queryScalar<null>(clientOf(options).rpc("delete_field", { p_field: args.fieldId }));
 }
+
+// ---------------------------------------------------------------------------
+// Change log surfaces + undo (Bases phase 6, #377; 0041/0047)
+// ---------------------------------------------------------------------------
+
+/** One `change_log` row (0041). */
+export interface ChangeLogRow {
+  id: number;
+  base_id?: string;
+  dataset_id: string | null;
+  entry_id: string | null;
+  field_id: string | null;
+  field_path: string[] | null;
+  op: "insert" | "update" | "delete" | "link" | "unlink" | "schema";
+  before: JsonValue;
+  after: JsonValue;
+  actor: string | null;
+  at: string;
+  batch_id: string;
+}
+
+/** One user action in the activity feed (0047 `base_activity`). */
+export interface ActivityBatch {
+  batch_id: string;
+  actor: string | null;
+  at: string;
+  last_at: string;
+  count: number;
+  ops: Partial<Record<ChangeLogRow["op"], number>>;
+  datasets: string[];
+  /** The batch's first rows (at most 25). */
+  rows: ChangeLogRow[];
+}
+
+/** The activity feed filters. */
+export interface ActivityFilter {
+  actor?: string | null;
+  datasetId?: string | null;
+  since?: string | null;
+  until?: string | null;
+}
+
+/** A page of a base's activity, newest batch first; `before` = the previous page's last `at`. */
+export async function baseActivity(
+  args: { baseId: string; limit?: number; before?: string | null } & ActivityFilter,
+  options?: StoreOptions,
+): Promise<ActivityBatch[]> {
+  return await queryScalar<ActivityBatch[]>(
+    clientOf(options).rpc("base_activity", {
+      p_actor: args.actor ?? null,
+      p_base: args.baseId,
+      p_before: args.before ?? null,
+      p_dataset: args.datasetId ?? null,
+      p_limit: args.limit ?? 50,
+      p_since: args.since ?? null,
+      p_until: args.until ?? null,
+    }),
+  );
+}
+
+/** A record's history: its own rows plus link rows that point at it, newest first. */
+export function recordHistoryQueryOptions(args: { recordId: string }, options?: StoreOptions) {
+  return queryOptions({
+    queryKey: ["bases", "recordHistory", args],
+    queryFn: async () =>
+      await queryRows<ChangeLogRow>(
+        clientOf(options)
+          .from("change_log")
+          .select("id,dataset_id,entry_id,field_id,field_path,op,before,after,actor,at,batch_id")
+          .or(
+            `entry_id.eq.${args.recordId},after->>to.eq.${args.recordId},before->>to.eq.${args.recordId}`,
+          )
+          .order("id", { ascending: false })
+          .limit(200),
+      ),
+  });
+}
+
+/** What reverting returns: a new batch, or (not forced) the later changes in the way. */
+export interface RevertResult {
+  batch_id: string | null;
+  reverted: number;
+  conflicts: Array<{
+    id: number;
+    entry_id: string | null;
+    field_path: string[] | null;
+    op: string;
+    actor: string | null;
+    at: string;
+  }>;
+  skipped: number;
+}
+
+/** Reverts one batch (own batches: contributor+; anyone's: manager+). Raises on denial. */
+export async function revertBatch(
+  args: { batchId: string; force?: boolean },
+  options?: StoreOptions,
+): Promise<RevertResult> {
+  return await queryScalar<RevertResult>(
+    clientOf(options).rpc("revert_batch", { p_batch: args.batchId, p_force: args.force ?? false }),
+  );
+}
+
+/** Rewinds one record to just after change_log row `logId` (manager+). */
+export async function restoreRecord(
+  args: { entryId: string; logId: number },
+  options?: StoreOptions,
+): Promise<RevertResult> {
+  return await queryScalar<RevertResult>(
+    clientOf(options).rpc("restore_record", { p_entry: args.entryId, p_log_id: args.logId }),
+  );
+}
+
+/** Public profiles for actor ids (names in the activity feed). */
+export function profilesQueryOptions(args: { ids: readonly string[] }, options?: StoreOptions) {
+  const ids = [...new Set(args.ids)].toSorted();
+  return queryOptions({
+    queryKey: ["bases", "profiles", ids],
+    queryFn: async () =>
+      ids.length === 0
+        ? []
+        : await queryRows<MemberProfile>(
+            clientOf(options).from("profiles").select("id,name,image").in("id", ids),
+          ),
+  });
+}

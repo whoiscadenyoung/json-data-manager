@@ -64,3 +64,7 @@ Third-party extensions install into the `extensions` schema.
   the picker or a paste); `set_links` enforces the inverse side's `allow_multiple`;
   `link_candidates` (picker search on the target's primary field) and `link_match_labels` (pasted
   text → record ids).
+- `0047_change_log_undo.sql` — change log surfaces + undo (#377): `base_activity` (batches newest
+  first, filter by actor/table/date; viewers included), `revert_batch` (inverse of a batch's data rows
+  as ONE new batch; conflict report unless forced; contributors own batches, managers any) and
+  `restore_record` (managers: rewind one record's cells and links to a log point).

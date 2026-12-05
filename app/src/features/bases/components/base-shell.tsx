@@ -1,7 +1,7 @@
 import { Button } from "@caden/ui/components/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { Settings } from "lucide-react";
+import { History, Settings } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -14,6 +14,9 @@ import type { BaseRow, BaseTableRow } from "@/lib/store/bases";
 import { baseAccess, tableAfterRemoval, type BaseAccess } from "../lib/base-access";
 import { BaseShellContext, type BaseShellValue } from "./base-context";
 import { BaseSettingsDialog } from "./base-settings-dialog";
+import { ActivitySheet } from "./history/activity-sheet";
+import { useRevert } from "./history/use-revert";
+import { useUndoShortcut } from "./history/use-undo-shortcut";
 import { NameDialog } from "./name-dialog";
 import { TableTabs } from "./table-tabs";
 
@@ -49,7 +52,15 @@ function ShellProvider({ children, value }: { children: ReactNode; value: BaseSh
 }
 
 /** The base's icon, name, description and the settings button. */
-function BaseHeader({ base, onOpenSettings }: { base: BaseRow; onOpenSettings: () => void }) {
+function BaseHeader({
+  base,
+  onOpenActivity,
+  onOpenSettings,
+}: {
+  base: BaseRow;
+  onOpenActivity: () => void;
+  onOpenSettings: () => void;
+}) {
   return (
     <div className="flex items-center gap-3 px-4 pt-3 pb-2">
       <span aria-hidden className="text-2xl leading-none">
@@ -61,12 +72,32 @@ function BaseHeader({ base, onOpenSettings }: { base: BaseRow; onOpenSettings: (
           <p className="truncate text-sm text-muted-foreground">{base.description}</p>
         )}
       </div>
+      <Button onClick={onOpenActivity} size="sm" type="button" variant="ghost">
+        <History className="mr-1 size-3.5" />
+        Activity
+      </Button>
       <Button onClick={onOpenSettings} size="sm" type="button" variant="outline">
         <Settings className="mr-1 size-3.5" />
         Base settings
       </Button>
     </div>
   );
+}
+
+/** Ctrl/⌘+Z outside the grid: undo my last batch here. */
+function UndoShortcut({
+  access,
+  baseId,
+  undo,
+  userId,
+}: {
+  access: BaseAccess;
+  baseId: string;
+  undo: ReturnType<typeof useRevert>;
+  userId: string;
+}) {
+  useUndoShortcut({ baseId, enabled: access.canEditData, revert: undo.revert, userId });
+  return null;
 }
 
 /** The base header + tab bar + the shell's dialogs, once the base has loaded. */
@@ -76,12 +107,14 @@ function BaseShellBody({
   children,
   projectId,
   tables,
+  userId,
 }: {
   access: BaseAccess;
   base: BaseRow;
   children: ReactNode;
   projectId: string;
   tables: BaseTableRow[];
+  userId: string;
 }) {
   const queryClient = useQueryClient(),
     navigate = useNavigate(),
@@ -90,6 +123,8 @@ function BaseShellBody({
     [showHidden, setShowHidden] = useState(false),
     [dialog, setDialog] = useState<ShellDialog>(),
     [busy, setBusy] = useState(false),
+    [activityOpen, setActivityOpen] = useState(false),
+    undo = useRevert(),
     refresh = (): void => {
       void queryClient.invalidateQueries({ queryKey: ["bases"] });
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
@@ -126,10 +161,13 @@ function BaseShellBody({
     };
 
   return (
-    <ShellProvider value={{ access, base, projectId, refresh, tables }}>
+    <ShellProvider value={{ access, base, projectId, refresh, tables, userId }}>
       <div className="flex h-full min-h-0 flex-col" data-testid="base-shell">
         <BaseHeader
           base={base}
+          onOpenActivity={() => {
+            setActivityOpen(true);
+          }}
           onOpenSettings={() => {
             setDialog({ type: "settings" });
           }}
@@ -228,6 +266,9 @@ function BaseShellBody({
           }
         }}
       />
+      <ActivitySheet onOpenChange={setActivityOpen} open={activityOpen} />
+      <UndoShortcut access={access} baseId={base.id} undo={undo} userId={userId} />
+      {undo.dialog}
       {dialog !== undefined && dialog.type === "settings" ? (
         <BaseSettingsDialog
           access={access}
@@ -300,6 +341,7 @@ export function BaseShell({
       base={base}
       projectId={projectId}
       tables={tablesQuery.data ?? []}
+      userId={userId}
     >
       {children}
     </BaseShellBody>

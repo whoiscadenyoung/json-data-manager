@@ -13,6 +13,8 @@ export interface BaseShellValue {
   projectId: string;
   /** Refetch the base's reads after a write. */
   refresh: () => void;
+  /** The signed-in user ("" while signed out). */
+  userId: string;
 }
 
 export const BaseShellContext = createContext<BaseShellValue | null>(null);

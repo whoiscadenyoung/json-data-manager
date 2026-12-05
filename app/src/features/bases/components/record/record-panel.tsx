@@ -12,8 +12,12 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import * as basesStore from "@/lib/store/bases";
 
+import { lastChangeByPath } from "../../lib/change-text";
 import { useBaseShell } from "../base-context";
 import { CreateMissingDialog, useConfirmCreate } from "../create-missing-dialog";
+import { personNamer } from "../history/people";
+import { RecordHistory } from "../history/record-history";
+import { useFieldNames } from "../history/use-field-names";
 import { OpenRecordContext, type OpenRecord } from "../link-cell";
 import {
   AddChildFieldDialog,
@@ -42,7 +46,7 @@ export function RecordPanel({
   recordId: string;
   tableId: string;
 }) {
-  const { access, tables } = useBaseShell();
+  const { access, tables, userId } = useBaseShell();
   const table = tables.find((candidate) => candidate.id === tableId);
   const fieldsQuery = useQuery(basesStore.listFieldsQueryOptions({ datasetId: tableId }));
   const recordQuery = useRecord(tableId, recordId);
@@ -50,6 +54,12 @@ export function RecordPanel({
   const confirm = useConfirmCreate();
   const queryClient = useQueryClient();
   const [addingTo, setAddingTo] = useState<FieldDef | null>(null);
+  const history = useQuery(basesStore.recordHistoryQueryOptions({ recordId }));
+  const actorIds = (history.data ?? []).flatMap((row) => (row.actor === null ? [] : [row.actor]));
+  const profiles = useQuery(basesStore.profilesQueryOptions({ ids: actorIds }));
+  const fieldName = useFieldNames(tables);
+  const personName = personNamer(profiles.data, userId);
+  const lastChange = lastChangeByPath(history.data ?? []);
 
   if (table === undefined) {
     return <p className="p-6 text-sm text-muted-foreground">This table isn't in this base.</p>;
@@ -71,6 +81,12 @@ export function RecordPanel({
   const ctx: RecordContext = {
     canEditData: access.canEditData,
     canEditSchema: access.canEditSchema,
+    changedBy: (path) => {
+      const row = lastChange.get(path);
+      return row === undefined
+        ? null
+        : `changed by ${personName(row.actor)}, ${new Date(row.at).toLocaleString()}`;
+    },
     confirmCreate: confirm.ask,
     fields: fieldsQuery.data,
     onAddChild: setAddingTo,
@@ -98,6 +114,13 @@ export function RecordPanel({
           {actions}
         </div>
         <RecordProperties ctx={ctx} />
+        <RecordHistory
+          canRestore={access.canEditSchema}
+          fieldName={fieldName}
+          personName={personName}
+          recordId={recordId}
+          rows={history.data ?? []}
+        />
         <p className="text-xs text-muted-foreground">
           Created {new Date(record.created_at).toLocaleString()} · Updated{" "}
           {new Date(record.updated_at).toLocaleString()}

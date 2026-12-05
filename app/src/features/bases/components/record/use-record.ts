@@ -56,6 +56,7 @@ export function useRecordWriter(args: {
         await basesStore.applyRowChanges({ changes, datasetId: tableId });
         // links change the other side too: refresh every open record
         await queryClient.invalidateQueries({ queryKey: ["bases", "record"] });
+        void queryClient.invalidateQueries({ queryKey: ["bases", "recordHistory"] });
         if (onWrote !== undefined) {
           onWrote();
         }
