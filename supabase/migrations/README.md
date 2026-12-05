@@ -59,3 +59,8 @@ Third-party extensions install into the `extensions` schema.
 - `0045_grid_rows.sql` — editable grid (#374): `apply_row_changes` (invoker) creates, updates and
   deletes rows of one base table in one transaction and one `change_log` batch — the grid's write
   for a paste, fill, bulk delete or undo; every cell goes through `set_cell`.
+- `0046_link_writes.sql` — link fields (#375): `apply_row_changes` gains `p_links` (`set_links` per
+  row, in the same batch) and cross-table creates (`dataset` + `primary`, a record made inline from
+  the picker or a paste); `set_links` enforces the inverse side's `allow_multiple`;
+  `link_candidates` (picker search on the target's primary field) and `link_match_labels` (pasted
+  text → record ids).

@@ -31,18 +31,13 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import type { RowFilter } from "@/lib/store/bases";
 
-import {
-  ADDABLE_TYPES,
-  changeTypeTargets,
-  coercionPreview,
-  type GridColumn,
-} from "../lib/grid-model";
+import { changeTypeTargets, coercionPreview, type GridColumn } from "../lib/grid-model";
 
-const TYPE_LABELS: Record<string, string> = Object.fromEntries(
+export const TYPE_LABELS: Record<string, string> = Object.fromEntries(
   Object.values(FIELD_TYPE_INFO).map((info) => [info.type, info.label]),
 );
 
-function TypeSelect({
+export function TypeSelect({
   id,
   onChange,
   types,
@@ -78,7 +73,7 @@ function TypeSelect({
   );
 }
 
-function FormDialog({
+export function FormDialog({
   busy,
   children,
   description,
@@ -128,59 +123,6 @@ function FormDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Insert a field (left/right of a column, or at the end). */
-export function AddFieldDialog({
-  busy,
-  onOpenChange,
-  onSubmit,
-  where,
-}: {
-  busy: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (name: string, type: FieldType) => void;
-  /** Where it goes, for the description ("left of Price"). */
-  where: string;
-}) {
-  const [name, setName] = useState("");
-  const [type, setType] = useState<FieldType>("text");
-  const [missing, setMissing] = useState(false);
-  return (
-    <FormDialog
-      busy={busy}
-      description={`The new field goes ${where}.`}
-      onOpenChange={onOpenChange}
-      onSubmit={() => {
-        if (name.trim() === "") {
-          setMissing(true);
-          return;
-        }
-        onSubmit(name.trim(), type);
-      }}
-      submitLabel="Add field"
-      title="Add a field"
-    >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="grid-field-name">Name</Label>
-        <Input
-          aria-invalid={missing}
-          id="grid-field-name"
-          maxLength={120}
-          onChange={(event) => {
-            setName(event.target.value);
-            setMissing(false);
-          }}
-          value={name}
-        />
-        {missing ? <p className="text-xs text-destructive">Give the field a name.</p> : null}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="grid-field-type">Type</Label>
-        <TypeSelect id="grid-field-type" onChange={setType} types={ADDABLE_TYPES} value={type} />
-      </div>
-    </FormDialog>
   );
 }
 
@@ -309,7 +251,21 @@ const FILTER_OPS: Record<string, string> = {
 type FilterOp = RowFilter["op"];
 const NO_VALUE = new Set<FilterOp>(["is_empty", "is_not_empty"]);
 
+/** Rollups and counts compare as numbers. */
+function isNumeric(column: GridColumn): boolean {
+  return (
+    column.kind === "number" || column.field.type === "count" || column.field.type === "rollup"
+  );
+}
+
 function opsFor(column: GridColumn): FilterOp[] {
+  if (column.kind === "link") {
+    // matches the linked records' primary labels
+    return ["contains", "not_contains", "eq", "is_empty", "is_not_empty"];
+  }
+  if (isNumeric(column)) {
+    return ["eq", "neq", "gt", "lt", "is_empty", "is_not_empty"];
+  }
   switch (column.kind) {
     case "number": {
       return ["eq", "neq", "gt", "lt", "is_empty", "is_not_empty"];
@@ -328,7 +284,7 @@ function opsFor(column: GridColumn): FilterOp[] {
 
 /** A filter leaf's value for a column ("12" → 12 on number columns, "yes" → true on checkboxes). */
 export function filterValue(column: GridColumn, text: string): JsonValue {
-  if (column.kind === "number") {
+  if (isNumeric(column)) {
     const number = Number(text);
     return Number.isNaN(number) ? text : number;
   }

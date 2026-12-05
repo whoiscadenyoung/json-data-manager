@@ -121,6 +121,7 @@ describe("bases store — RPC and write shapes (#373)", () => {
         changes: {
           creates: [{ cells: [{ path: ["name"], value: "Kona" }], id: "r2" }],
           deletes: ["r3"],
+          links: [{ entry: "r1", field: "f1", to: ["x1", "x2"] }],
           updates: [{ entry: "r1", path: ["specs", "ev"], value: true }],
         },
         datasetId: "t1",
@@ -134,6 +135,7 @@ describe("bases store — RPC and write shapes (#373)", () => {
       p_creates: [{ cells: [{ path: ["name"], value: "Kona" }], id: "r2" }],
       p_dataset: "t1",
       p_deletes: ["r3"],
+      p_links: [{ entry: "r1", field: "f1", to: ["x1", "x2"] }],
       p_updates: [{ entry: "r1", path: ["specs", "ev"], value: true }],
     });
   });

@@ -1,9 +1,4 @@
-import {
-  sortedChildren,
-  type FieldDef,
-  type FieldType,
-  type JsonValue,
-} from "@caden/data-core/fields";
+import { sortedChildren, type FieldDef, type JsonValue } from "@caden/data-core/fields";
 import { Badge } from "@caden/ui/components/badge";
 import { Button } from "@caden/ui/components/button";
 import {
@@ -19,7 +14,7 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import * as basesStore from "@/lib/store/bases";
-import type { RowFilter, RowSort } from "@/lib/store/bases";
+import type { BaseTableRow, RowFilter, RowSort } from "@/lib/store/bases";
 
 import {
   allColumnsOf,
@@ -28,16 +23,13 @@ import {
   valueAt,
   type GridColumn,
 } from "../lib/grid-model";
+import { AddFieldDialog, type NewField } from "./add-field-dialog";
 import { useBaseShell } from "./base-context";
 import { BaseGrid } from "./base-grid";
-import {
-  AddFieldDialog,
-  ChangeTypeDialog,
-  DeleteFieldDialog,
-  describeFilter,
-  FilterDialog,
-} from "./grid-dialogs";
+import { CreateMissingDialog, useConfirmCreate } from "./create-missing-dialog";
+import { ChangeTypeDialog, DeleteFieldDialog, describeFilter, FilterDialog } from "./grid-dialogs";
 import type { ColumnActions } from "./grid-header";
+import { OpenRecordContext, type OpenRecord } from "./link-cell";
 import { NameDialog } from "./name-dialog";
 
 /** The open dialog, if any. */
@@ -189,7 +181,7 @@ function schemaKey(fields: readonly FieldDef[]): string {
   return JSON.stringify(fields);
 }
 
-function useSchemaWrite(tableId: string) {
+function useSchemaWrite() {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const run = useCallback(
@@ -197,9 +189,9 @@ function useSchemaWrite(tableId: string) {
       setBusy(true);
       try {
         await write();
-        await queryClient.invalidateQueries({
-          queryKey: ["bases", "fields", { datasetId: tableId }],
-        });
+        // A link field also adds (or removes) its inverse on the target table.
+        await queryClient.invalidateQueries({ queryKey: ["bases", "fields"] });
+        void queryClient.invalidateQueries({ queryKey: ["bases", "gridPage"] });
         toast.success(done);
         return true;
       } catch (error) {
@@ -209,17 +201,25 @@ function useSchemaWrite(tableId: string) {
         setBusy(false);
       }
     },
-    [queryClient, tableId],
+    [queryClient],
   );
   return { busy, run };
 }
 
 /**
- * The base table page body (phase 3): the editable grid with header field
- * management. View state (sort, filters, hidden and expanded columns) is
- * local until saved layouts land (phase 8).
+ * The base table page body (phase 3/4): the editable grid with header field
+ * management, link fields (record picker, paste matching) and computed
+ * fields. View state (sort, filters, hidden and expanded columns) is local
+ * until saved layouts land (phase 8). `onOpenRecord` is the link-chip click
+ * hook (phase 5's record peek).
  */
-export function TableGrid({ tableId }: { tableId: string }) {
+export function TableGrid({
+  onOpenRecord,
+  tableId,
+}: {
+  onOpenRecord?: OpenRecord;
+  tableId: string;
+}) {
   const { access, tables } = useBaseShell();
   const table = tables.find((candidate) => candidate.id === tableId);
   const fieldsQuery = useQuery(basesStore.listFieldsQueryOptions({ datasetId: tableId }));
@@ -229,8 +229,9 @@ export function TableGrid({ tableId }: { tableId: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [reload, setReload] = useState(0);
   const [dialog, setDialog] = useState<GridDialog | null>(null);
-  const { busy, run } = useSchemaWrite(tableId);
+  const { busy, run } = useSchemaWrite();
   const queryClient = useQueryClient();
+  const confirm = useConfirmCreate();
 
   const fields = fieldsQuery.data;
   const primaryFieldId = table === undefined ? null : table.primaryFieldId;
@@ -336,75 +337,86 @@ export function TableGrid({ tableId }: { tableId: string }) {
     records.map((record) => valueAt(record.data, column.path));
 
   return (
-    <div className="flex h-full min-h-0 flex-col p-4" data-testid="table-grid">
-      <BaseGrid
-        actions={actions}
-        allColumns={allColumns}
-        canEditData={access.canEditData}
-        canEditSchema={access.canEditSchema}
-        columns={columns}
-        datasetId={tableId}
-        filters={filters}
-        firstPage={pageQuery.data}
-        key={JSON.stringify(pageKey)}
-        onAddField={onAddField}
-        onError={onError}
-        onExpand={onExpand}
-        sort={sort}
-        toolbar={
-          <ViewChips
-            columns={allColumns}
-            filters={filters}
-            hidden={hidden}
-            onClearSort={() => {
-              setSort([]);
-            }}
-            onRemoveFilter={(index) => {
-              setFilters((current) => current.filter((_, at) => at !== index));
-            }}
-            onShow={(id) => {
-              setHidden((current) => (id === null ? new Set() : toggled(current, id)));
-            }}
-            sort={sort}
-          />
-        }
-      />
-      <GridDialogs
-        busy={busy}
-        dialog={dialog}
-        onClose={close}
-        onFilter={(filter) => {
-          setFilters((current) => [...current, filter]);
-          setDialog(null);
-        }}
-        run={run}
-        setDialog={setDialog}
-        tableId={tableId}
-        values={columnValues}
-      />
-    </div>
+    <OpenRecordContext value={onOpenRecord ?? null}>
+      <div className="flex h-full min-h-0 flex-col p-4" data-testid="table-grid">
+        <BaseGrid
+          actions={actions}
+          allColumns={allColumns}
+          canEditData={access.canEditData}
+          canEditSchema={access.canEditSchema}
+          columns={columns}
+          confirmCreate={confirm.ask}
+          datasetId={tableId}
+          filters={filters}
+          firstPage={pageQuery.data}
+          key={JSON.stringify(pageKey)}
+          onAddField={onAddField}
+          onError={onError}
+          onExpand={onExpand}
+          sort={sort}
+          toolbar={
+            <ViewChips
+              columns={allColumns}
+              filters={filters}
+              hidden={hidden}
+              onClearSort={() => {
+                setSort([]);
+              }}
+              onRemoveFilter={(index) => {
+                setFilters((current) => current.filter((_, at) => at !== index));
+              }}
+              onShow={(id) => {
+                setHidden((current) => (id === null ? new Set() : toggled(current, id)));
+              }}
+              sort={sort}
+            />
+          }
+        />
+        <GridDialogs
+          busy={busy}
+          dialog={dialog}
+          fields={fields}
+          onClose={close}
+          onFilter={(filter) => {
+            setFilters((current) => [...current, filter]);
+            setDialog(null);
+          }}
+          run={run}
+          setDialog={setDialog}
+          table={table}
+          tables={tables}
+          values={columnValues}
+        />
+        <CreateMissingDialog state={confirm} tables={tables} />
+      </div>
+    </OpenRecordContext>
   );
 }
 
 function GridDialogs({
   busy,
   dialog,
+  fields,
   onClose,
   onFilter,
   run,
   setDialog,
-  tableId,
+  table,
+  tables,
   values,
 }: {
   busy: boolean;
   dialog: GridDialog | null;
+  fields: readonly FieldDef[];
   onClose: (open: boolean) => void;
   onFilter: (filter: RowFilter) => void;
   run: (write: () => Promise<unknown>, done: string) => Promise<boolean>;
   setDialog: (dialog: GridDialog | null) => void;
-  tableId: string;
+  table: BaseTableRow;
+  tables: readonly BaseTableRow[];
   values: (column: GridColumn) => (JsonValue | undefined)[];
 }) {
+  const tableId = table.id;
   const finish = (ok: boolean) => {
     if (ok) {
       setDialog(null);
@@ -418,11 +430,13 @@ function GridDialogs({
       return (
         <AddFieldDialog
           busy={busy}
+          fields={fields}
           onOpenChange={onClose}
-          onSubmit={(name: string, type: FieldType) => {
+          onSubmit={({ config, name, type }: NewField) => {
             void run(
               async () =>
                 await basesStore.addField({
+                  config,
                   datasetId: tableId,
                   name,
                   parentId: dialog.parentId,
@@ -432,6 +446,8 @@ function GridDialogs({
               `Added ${name}.`,
             ).then(finish);
           }}
+          table={table}
+          tables={tables}
           where={dialog.where}
         />
       );

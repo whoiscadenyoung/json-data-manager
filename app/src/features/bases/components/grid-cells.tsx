@@ -29,6 +29,7 @@ import {
   type EditorKind,
   type GridColumn,
 } from "../lib/grid-model";
+import { LinkCell } from "./link-cell";
 
 /** What every Bases cell editor gets on top of the grid's editor props. */
 export interface BaseCellProps extends CellEditorProps {
@@ -255,6 +256,7 @@ const RENDERERS: Record<Exclude<EditorKind, "readonly">, Renderer> = {
   checkbox: (props) => <GridCheckboxCell {...props} aria-label={props.column.label} />,
   date: (props) => <GridDateCell {...props} placeholder="" />,
   datetime: (props) => <GridTextCell {...props} placeholder="" resolve={resolverOf(props)} />,
+  link: (props) => <LinkCell {...props} />,
   long_text: (props) => <LongTextCell {...props} />,
   multi_select: (props) => <MultiSelectCell {...props} />,
   number: (props) => (
@@ -287,45 +289,21 @@ export function BaseGridCell(props: BaseCellProps): JSX.Element | null {
 }
 
 // ---------------------------------------------------------------------------
-// Read-only cells: links (chips), objects (summary), computed and system values
+// Read-only cells: objects (summary), computed and system values
 // ---------------------------------------------------------------------------
 
-function linkLabels(cell: CellState<string>): string[] {
-  if (cell.value === null) {
-    return [];
-  }
-  try {
-    const parsed: unknown = JSON.parse(cell.value);
-    return Array.isArray(parsed)
-      ? parsed.map((link: unknown) =>
-          typeof link === "object" &&
-          link !== null &&
-          "label" in link &&
-          typeof link.label === "string"
-            ? link.label
-            : "Untitled",
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-/** A read-only cell (not navigable): link chips, an Object summary, computed or system values. */
+/** A read-only cell (not navigable): an Object summary, computed or system values. */
 export function BaseReadonlyCell({
   cell,
-  column,
   onExpand,
 }: {
   cell: CellState<string>;
-  column: GridColumn;
   /** Set for collapsed Objects: "expand into columns". */
   onExpand?: () => void;
 }) {
-  const content = column.field.type === "link" ? <Chips values={linkLabels(cell)} /> : cell.raw;
   return (
     <div className="flex h-9 items-center gap-1 px-2 text-sm text-muted-foreground">
-      <span className="flex min-w-0 flex-1 truncate">{content}</span>
+      <span className="flex min-w-0 flex-1 truncate">{cell.raw}</span>
       {onExpand === undefined ? null : (
         <Button className="h-6 px-1.5 text-xs" onClick={onExpand} type="button" variant="ghost">
           Expand

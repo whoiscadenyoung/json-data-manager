@@ -1,5 +1,5 @@
 import { makeField, type FieldDef } from "@caden/data-core/fields";
-import type { GridRow } from "@caden/ui/niko-table/grid/types/grid-cell";
+import type { CellState, GridRow } from "@caden/ui/niko-table/grid/types/grid-cell";
 import { describe, expect, it } from "vitest";
 
 import type { TableRow } from "@/lib/store/bases";
@@ -11,10 +11,18 @@ import {
   diffRows,
   emptyRow,
   gridColumnsOf,
+  linkCell,
+  linkItemsOf,
+  missingLabels,
   positionBetween,
+  resolveLinkWrites,
   resolveRaw,
   rowFromRecord,
+  splitLabels,
+  unresolvedLabels,
+  withDerivedCells,
   type GridColumn,
+  type PendingLink,
 } from "./grid-model";
 
 const name = makeField({ id: "f-name", key: "name", name: "Name", position: 0, type: "text" });
@@ -79,7 +87,7 @@ describe("grid columns", () => {
     const columns = gridColumnsOf({ fields: FIELDS, primaryFieldId: "f-name" });
     expect(columns.map((c) => c.id)).toStrictEqual(["name", "specs", "price", "tags", "makers"]);
     expect(column(columns, "specs")).toMatchObject({ editable: false, expandable: true });
-    expect(column(columns, "makers")).toMatchObject({ editable: false, kind: "readonly" });
+    expect(column(columns, "makers")).toMatchObject({ editable: true, kind: "link" });
   });
 
   it("expands an Object into its child columns and hides hidden ids", () => {
@@ -129,6 +137,9 @@ describe("cells", () => {
     expect(row["specs"]).toMatchObject({ raw: "2 fields" });
     expect(row["tags"]).toMatchObject({ raw: "red" });
     expect(row["makers"]).toMatchObject({ raw: "Hyundai" });
+    expect(linkItemsOf(row["makers"] as CellState<string>)).toStrictEqual([
+      { id: "m1", label: "Hyundai" },
+    ]);
   });
 
   it("resolves typed text through the field registry", () => {
@@ -168,12 +179,16 @@ describe("diffRows — one commit, one batch", () => {
       "specs.range_km": resolveRaw(column(all, "specs.range_km"), "", false),
     };
     expect(diffRows(baseline, [edited], all)).toStrictEqual({
-      creates: [],
-      deletes: [],
-      updates: [
-        { entry: "r1", path: ["name"], value: "Ioniq 5" },
-        { entry: "r1", path: ["specs", "range_km"], value: null },
-      ],
+      changes: {
+        creates: [],
+        deletes: [],
+        links: [],
+        updates: [
+          { entry: "r1", path: ["name"], value: "Ioniq 5" },
+          { entry: "r1", path: ["specs", "range_km"], value: null },
+        ],
+      },
+      links: [],
     });
   });
 
@@ -184,26 +199,166 @@ describe("diffRows — one commit, one batch", () => {
       tags: resolveRaw(column(all, "tags"), "blue", false),
     };
     expect(diffRows(baseline, [fresh], all)).toStrictEqual({
-      creates: [
-        {
-          cells: [
-            { path: ["name"], value: "Kona" },
-            { path: ["tags"], value: ["blue"] },
-          ],
-          id: "r2",
-        },
-      ],
-      deletes: ["r1"],
-      updates: [],
+      changes: {
+        creates: [
+          {
+            cells: [
+              { path: ["name"], value: "Kona" },
+              { path: ["tags"], value: ["blue"] },
+            ],
+            id: "r2",
+          },
+        ],
+        deletes: ["r1"],
+        links: [],
+        updates: [],
+      },
+      links: [],
     });
   });
 
   it("is empty for an untouched row", () => {
     expect(diffRows(baseline, [loaded], all)).toStrictEqual({
-      creates: [],
-      deletes: [],
-      updates: [],
+      changes: { creates: [], deletes: [], links: [], updates: [] },
+      links: [],
     });
+  });
+
+  it("turns a changed link cell into a pending link write (pasted labels unresolved)", () => {
+    const makersColumn = column(all, "makers");
+    const pasted: GridRow = {
+      ...loaded,
+      makers: resolveRaw(makersColumn, "Kia; hyundai, Kia", false),
+    };
+    const diff = diffRows(baseline, [pasted], all);
+    expect(diff.changes.updates).toStrictEqual([]);
+    expect(diff.links).toStrictEqual([
+      {
+        columnId: "makers",
+        entry: "r1",
+        fieldId: "f-makers",
+        items: [
+          { id: null, label: "Kia" },
+          { id: null, label: "hyundai" },
+        ],
+        targetId: "t2",
+      },
+    ]);
+  });
+
+  it("re-picking a same-named record still writes (ids differ)", () => {
+    const repicked: GridRow = { ...loaded, makers: linkCell([{ id: "m9", label: "Hyundai" }]) };
+    expect(diffRows(baseline, [repicked], all).links).toHaveLength(1);
+  });
+
+  it("new rows carry their link cells as pending writes", () => {
+    const fresh: GridRow = { ...emptyRow("r2", all), makers: linkCell([{ id: "m1", label: "H" }]) };
+    const diff = diffRows(new Map(), [fresh], all);
+    expect(diff.changes.creates).toStrictEqual([{ cells: [], id: "r2" }]);
+    expect(diff.links.map((link) => link.entry)).toStrictEqual(["r2"]);
+  });
+});
+
+describe("link writes", () => {
+  const pending: PendingLink[] = [
+    {
+      columnId: "makers",
+      entry: "r1",
+      fieldId: "f-makers",
+      items: [
+        { id: "m1", label: "Hyundai" },
+        { id: null, label: "kia" },
+        { id: null, label: "Rivian" },
+      ],
+      targetId: "t2",
+    },
+    {
+      columnId: "makers",
+      entry: "r2",
+      fieldId: "f-makers",
+      items: [
+        { id: null, label: "rivian " },
+        { create: true, id: null, label: "Lucid" },
+      ],
+      targetId: "t2",
+    },
+  ];
+  const matches = new Map([
+    [
+      "f-makers",
+      [
+        { id: "m2", label: "kia", matched: "Kia" },
+        { id: null, label: "Rivian", matched: null },
+        { id: null, label: "Lucid", matched: null },
+      ],
+    ],
+  ]);
+
+  it("collects each field's unresolved labels once", () => {
+    expect(unresolvedLabels(pending)).toStrictEqual(
+      new Map([["f-makers", ["kia", "Rivian", "Lucid"]]]),
+    );
+  });
+
+  it("asks only about unmatched labels the user did not explicitly create", () => {
+    expect(missingLabels(pending, matches)).toStrictEqual([
+      { fieldId: "f-makers", labels: ["Rivian"], targetId: "t2" },
+    ]);
+  });
+
+  it("creates one record per missing label and links every row to it", () => {
+    let n = 0;
+    const result = resolveLinkWrites({
+      createMissing: true,
+      links: pending,
+      matches,
+      newId: () => `new${String((n += 1))}`,
+    });
+    expect(result.creates).toStrictEqual([
+      { cells: [], dataset: "t2", id: "new1", primary: "Rivian" },
+      { cells: [], dataset: "t2", id: "new2", primary: "Lucid" },
+    ]);
+    expect(result.links).toStrictEqual([
+      { entry: "r1", field: "f-makers", to: ["m1", "m2", "new1"] },
+      { entry: "r2", field: "f-makers", to: ["new1", "new2"] },
+    ]);
+  });
+
+  it("drops unmatched pasted labels when the user declines (picker creates still happen)", () => {
+    const result = resolveLinkWrites({
+      createMissing: false,
+      links: pending,
+      matches,
+      newId: () => "new",
+    });
+    expect(result.creates.map((create) => create.primary)).toStrictEqual(["Lucid"]);
+    expect(result.links.map((link) => link.to)[0]).toStrictEqual(["m1", "m2"]);
+  });
+
+  it("splitLabels dedupes case-insensitively and keeps order", () => {
+    expect(splitLabels(" GM, ford;\nGm ,Tesla ")).toStrictEqual(["GM", "ford", "Tesla"]);
+  });
+
+  it("a single link keeps only the first pasted label", () => {
+    const single: GridColumn = {
+      ...column(allColumnsOf(FIELDS, "f-name"), "makers"),
+      field: { ...makers, config: { allow_multiple: false, target_dataset_id: "t2" } },
+    };
+    expect(linkItemsOf(resolveRaw(single, "A, B", false))).toStrictEqual([
+      { id: null, label: "A" },
+    ]);
+  });
+
+  it("withDerivedCells refreshes link and computed cells, keeps stored ones", () => {
+    const all = allColumnsOf(FIELDS, "f-name");
+    const row = {
+      ...rowFromRecord(record, all),
+      name: resolveRaw(column(all, "name"), "Mine", false),
+    };
+    const fresh: TableRow = { ...record, data: { name: "Server" }, links: { "f-makers": [] } };
+    const next = withDerivedCells(row, fresh, all);
+    expect(next["name"]).toMatchObject({ raw: "Mine" });
+    expect(next["makers"]).toMatchObject({ status: "empty" });
   });
 });
 

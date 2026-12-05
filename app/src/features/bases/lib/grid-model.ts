@@ -12,7 +12,14 @@ import {
 } from "@caden/data-core/fields";
 import type { CellState, GridRow } from "@caden/ui/niko-table/grid/types/grid-cell";
 
-import type { CellWrite, RowChanges, TableRow } from "@/lib/store/bases";
+import type {
+  CellWrite,
+  LabelMatch,
+  LinkWrite,
+  RowChanges,
+  RowCreate,
+  TableRow,
+} from "@/lib/store/bases";
 
 /**
  * The Bases grid model (phase 3, #374; design §5): which columns a table
@@ -37,6 +44,7 @@ export type EditorKind =
   | "date"
   | "datetime"
   | "year_list"
+  | "link"
   | "readonly";
 
 const EDITOR_KIND: Partial<Record<FieldType, EditorKind>> = {
@@ -46,6 +54,7 @@ const EDITOR_KIND: Partial<Record<FieldType, EditorKind>> = {
   datetime: "datetime",
   email: "text",
   integer: "number",
+  link: "link",
   long_text: "long_text",
   multi_select: "multi_select",
   number: "number",
@@ -105,7 +114,9 @@ const TOP: Parent = { id: null, path: null };
 function columnOf(field: FieldDef, path: string[], label: string, parent: Parent) {
   const kind = editorKind(field.type);
   return {
-    editable: kind !== "readonly" && fieldStorage(field.type) === "data",
+    editable:
+      kind !== "readonly" &&
+      (fieldStorage(field.type) === "data" || fieldStorage(field.type) === "links"),
     expandable: field.type === "object" && field.children.length > 0,
     field,
     id: path.join("."),
@@ -207,6 +218,80 @@ export function rawOf(column: GridColumn, value: JsonValue | undefined): string 
   return scalarText(value);
 }
 
+// ---------------------------------------------------------------------------
+// Link cells (phase 4, #375)
+// ---------------------------------------------------------------------------
+
+/**
+ * One linked record in a link cell. `id` null = a label not yet resolved to a
+ * record (typed or pasted text): the write matches it on the target's primary
+ * field, and `create` (picked "Create …" in the picker) makes the record when
+ * nothing matches without asking.
+ */
+export interface LinkItem {
+  id: string | null;
+  label: string;
+  create?: boolean;
+}
+
+function isLinkItem(value: unknown): value is LinkItem {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "label" in value &&
+    typeof value.label === "string" &&
+    "id" in value &&
+    (value.id === null || typeof value.id === "string")
+  );
+}
+
+/** A link cell's records (its `value` is their JSON). */
+export function linkItemsOf(cell: CellState<string>): LinkItem[] {
+  if (cell.value === null || cell.value === "") {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(cell.value);
+    return Array.isArray(parsed) ? parsed.filter(isLinkItem) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A link cell from its records: `raw` = the labels (what copy and type-to-edit see). */
+export function linkCell(items: readonly LinkItem[]): CellState<string> {
+  if (items.length === 0) {
+    return EMPTY;
+  }
+  const raw = items.map((item) => item.label).join(", ");
+  return { raw, status: "valid", value: JSON.stringify(items) };
+}
+
+/** Typed/pasted text → labels ("GM, Ford; Tesla" → three). */
+export function splitLabels(text: string): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const part of text.split(/[,;\n]/)) {
+    const label = part.trim();
+    if (label !== "" && !seen.has(label.toLowerCase())) {
+      seen.add(label.toLowerCase());
+      labels.push(label);
+    }
+  }
+  return labels;
+}
+
+/** A link field's target table (`config.target_dataset_id`). */
+export function linkTargetOf(field: FieldDef): string | null {
+  const target = field.config.target_dataset_id;
+  return typeof target === "string" ? target : null;
+}
+
+/** Whether a link field holds many records (`config.allow_multiple`, default true). */
+export function linkAllowsMany(field: FieldDef): boolean {
+  return field.config.allow_multiple !== false;
+}
+
 /** The value at a path inside a row's data. */
 export function valueAt(data: JsonObject, path: readonly string[]): JsonValue | undefined {
   let current: JsonValue | undefined = data;
@@ -284,6 +369,13 @@ function typeHint(column: GridColumn): string {
   return KIND_HINT[column.kind] ?? `expected ${column.field.type.replace("_", " ")}`;
 }
 
+/** Typed/pasted text in a link column: unresolved labels (one for a single link). */
+function resolveLinkText(column: GridColumn, raw: string): CellState<string> {
+  const labels = splitLabels(raw);
+  const kept = linkAllowsMany(column.field) ? labels : labels.slice(0, 1);
+  return linkCell(kept.map((label) => ({ id: null, label })));
+}
+
 /**
  * Resolve typed or pasted text into a cell for a column. Selects accept new
  * options only when the caller may add them (managers, or a field with
@@ -296,6 +388,9 @@ export function resolveRaw(
 ): CellState<string> {
   if (raw.trim() === "") {
     return EMPTY;
+  }
+  if (column.kind === "link") {
+    return resolveLinkText(column, raw);
   }
   const value = jsonOf(column, raw);
   if (value === null) {
@@ -339,11 +434,6 @@ const SYSTEM: Partial<Record<FieldType, keyof TableRow>> = {
 function readonlyCell(column: GridColumn, record: TableRow): CellState<string> {
   const field = column.field;
   const id = field.id ?? "";
-  if (field.type === "link") {
-    const links = record.links[id] ?? [];
-    const raw = links.map((link) => link.label ?? "Untitled").join(", ");
-    return raw === "" ? EMPTY : { raw, status: "valid", value: JSON.stringify(links) };
-  }
   const systemKey = SYSTEM[field.type];
   if (systemKey !== undefined) {
     const value = record[systemKey];
@@ -353,15 +443,47 @@ function readonlyCell(column: GridColumn, record: TableRow): CellState<string> {
   return cellFromValue(column, value);
 }
 
+/** A record's link cell for a link column (labels default to "Untitled"). */
+export function recordLinkCell(column: GridColumn, record: TableRow): CellState<string> {
+  const links = record.links[column.field.id ?? ""] ?? [];
+  return linkCell(links.map((link) => ({ id: link.id, label: link.label ?? "Untitled" })));
+}
+
 /** A `table_rows` record as a grid row. */
 export function rowFromRecord(record: TableRow, columns: readonly GridColumn[]): BaseGridRow {
   const row: BaseGridRow = { id: record.id };
   for (const column of columns) {
-    row[column.id] = column.editable
-      ? cellFromValue(column, valueAt(record.data, column.path))
-      : readonlyCell(column, record);
+    if (column.kind === "link") {
+      row[column.id] = recordLinkCell(column, record);
+    } else {
+      row[column.id] = column.editable
+        ? cellFromValue(column, valueAt(record.data, column.path))
+        : readonlyCell(column, record);
+    }
   }
   return row;
+}
+
+/**
+ * The server-derived cells of a reloaded record (links, lookups, rollups,
+ * counts, system times) laid over the grid's current row — what a link write
+ * changes besides the cell the user touched. Stored data cells keep the
+ * grid's (possibly newer) values.
+ */
+export function withDerivedCells(
+  row: BaseGridRow,
+  record: TableRow,
+  columns: readonly GridColumn[],
+): BaseGridRow {
+  const next: BaseGridRow = { ...row };
+  for (const column of columns) {
+    if (column.kind === "link") {
+      next[column.id] = recordLinkCell(column, record);
+    } else if (!column.editable && fieldStorage(column.field.type) !== "data") {
+      next[column.id] = readonlyCell(column, record);
+    }
+  }
+  return next;
 }
 
 /** A blank new row. */
@@ -397,42 +519,207 @@ function cellWrites(row: GridRow, columns: readonly GridColumn[]): CellWrite[] {
   });
 }
 
+/** A link cell's write before its labels are resolved to record ids. */
+export interface PendingLink {
+  entry: string;
+  /** The grid column (its field is the link field). */
+  columnId: string;
+  fieldId: string;
+  /** The link field's target table. */
+  targetId: string;
+  items: LinkItem[];
+}
+
+/** One grid commit: row changes plus link writes that may still carry unresolved labels. */
+export interface GridDiff {
+  changes: RowChanges;
+  links: PendingLink[];
+}
+
+function pendingLink(row: GridRow, column: GridColumn): PendingLink | null {
+  const target = linkTargetOf(column.field);
+  if (target === null || column.field.id === undefined) {
+    return null;
+  }
+  return {
+    columnId: column.id,
+    entry: row.id,
+    fieldId: column.field.id,
+    items: linkItemsOf(cellOf(row, column.id)),
+    targetId: target,
+  };
+}
+
+function diffRow(
+  diff: GridDiff,
+  before: GridRow,
+  row: GridRow,
+  columns: readonly GridColumn[],
+): void {
+  for (const column of columns) {
+    const next = cellOf(row, column.id);
+    const prev = cellOf(before, column.id);
+    if (!sameCell(prev, next) || (column.kind === "link" && prev.value !== next.value)) {
+      if (column.kind === "link") {
+        const link = pendingLink(row, column);
+        if (link !== null) {
+          diff.links.push(link);
+        }
+      } else {
+        const value = writeValue(column, next);
+        if (value !== undefined) {
+          diff.changes.updates.push({ entry: row.id, path: column.path, value });
+        }
+      }
+    }
+  }
+}
+
 /**
  * One grid commit as row changes, against the last persisted snapshot
  * (`baseline`, by row id): new rows → creates (their valid cells), missing
- * rows → deletes, changed editable cells → updates. Invalid cells are never
- * written (the database keeps its value until the text resolves).
+ * rows → deletes, changed editable cells → updates, changed link cells →
+ * pending link writes. Invalid cells are never written (the database keeps
+ * its value until the text resolves).
  */
 export function diffRows(
   baseline: ReadonlyMap<string, GridRow>,
   rows: readonly GridRow[],
   columns: readonly GridColumn[],
-): RowChanges {
+): GridDiff {
   const editable = columns.filter((column) => column.editable);
-  const changes: RowChanges = { creates: [], deletes: [], updates: [] };
+  const stored = editable.filter((column) => column.kind !== "link");
+  const linkColumns = editable.filter((column) => column.kind === "link");
+  const diff: GridDiff = {
+    changes: { creates: [], deletes: [], links: [], updates: [] },
+    links: [],
+  };
   const present = new Set<string>();
   for (const row of rows) {
     present.add(row.id);
     const before = baseline.get(row.id);
     if (before === undefined) {
-      changes.creates.push({ cells: cellWrites(row, editable), id: row.id });
-    } else if (before !== row) {
-      for (const column of editable) {
-        const next = cellOf(row, column.id);
-        const prev = cellOf(before, column.id);
-        const value = sameCell(prev, next) ? undefined : writeValue(column, next);
-        if (value !== undefined) {
-          changes.updates.push({ entry: row.id, path: column.path, value });
+      diff.changes.creates.push({ cells: cellWrites(row, stored), id: row.id });
+      for (const column of linkColumns) {
+        const link = pendingLink(row, column);
+        if (link !== null && link.items.length > 0) {
+          diff.links.push(link);
         }
       }
+    } else if (before !== row) {
+      diffRow(diff, before, row, editable);
     }
   }
   for (const id of baseline.keys()) {
     if (!present.has(id)) {
-      changes.deletes.push(id);
+      diff.changes.deletes.push(id);
     }
   }
-  return changes;
+  // A deleted row's link writes are moot.
+  const deleted = new Set(diff.changes.deletes);
+  diff.links = diff.links.filter((link) => !deleted.has(link.entry));
+  return diff;
+}
+
+function key(label: string): string {
+  return label.trim().toLowerCase();
+}
+
+/** Labels of pending links that still need a record id, per link field. */
+export function unresolvedLabels(links: readonly PendingLink[]): Map<string, string[]> {
+  const byField = new Map<string, string[]>();
+  for (const link of links) {
+    for (const item of link.items) {
+      if (item.id === null) {
+        const labels = byField.get(link.fieldId) ?? [];
+        if (!labels.some((label) => key(label) === key(item.label))) {
+          labels.push(item.label);
+        }
+        byField.set(link.fieldId, labels);
+      }
+    }
+  }
+  return byField;
+}
+
+/** Labels no record matched, per target table, minus those the user already chose to create. */
+export interface MissingLabels {
+  fieldId: string;
+  targetId: string;
+  labels: string[];
+}
+
+/** The labels that matched nothing and were not explicitly created from the picker. */
+export function missingLabels(
+  links: readonly PendingLink[],
+  matches: ReadonlyMap<string, readonly LabelMatch[]>,
+): MissingLabels[] {
+  const out = new Map<string, MissingLabels>();
+  for (const link of links) {
+    const found = matches.get(link.fieldId) ?? [];
+    for (const item of link.items) {
+      const hit = found.find((match) => key(match.label) === key(item.label));
+      if (item.id === null && item.create !== true && (hit === undefined || hit.id === null)) {
+        const entry = out.get(link.fieldId) ?? {
+          fieldId: link.fieldId,
+          labels: [],
+          targetId: link.targetId,
+        };
+        if (!entry.labels.some((label) => key(label) === key(item.label))) {
+          entry.labels.push(item.label);
+        }
+        out.set(link.fieldId, entry);
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * Pending link writes → `set_links` lists plus the target records to create
+ * (one per unmatched label per target table, ids from `newId`). Unmatched
+ * labels become records when the item was picked as "Create …" or
+ * `createMissing` is set; otherwise they are dropped.
+ */
+export function resolveLinkWrites(args: {
+  links: readonly PendingLink[];
+  matches: ReadonlyMap<string, readonly LabelMatch[]>;
+  createMissing: boolean;
+  newId: () => string;
+}): { links: LinkWrite[]; creates: RowCreate[] } {
+  const creates: RowCreate[] = [];
+  // per target table: label key → created id (one record per label, shared across rows and fields)
+  const created = new Map<string, string>();
+  const createdId = (targetId: string, label: string): string => {
+    const slot = `${targetId}\u0000${key(label)}`;
+    const existing = created.get(slot);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const id = args.newId();
+    created.set(slot, id);
+    creates.push({ cells: [], dataset: targetId, id, primary: label.trim() });
+    return id;
+  };
+  const links = args.links.map((link) => {
+    const found = args.matches.get(link.fieldId) ?? [];
+    const to: string[] = [];
+    for (const item of link.items) {
+      const hit = found.find((match) => key(match.label) === key(item.label));
+      let id: string | null = item.id;
+      if (id === null && hit !== undefined) {
+        id = hit.id;
+      }
+      if (id === null && (item.create === true || args.createMissing)) {
+        id = createdId(link.targetId, item.label);
+      }
+      if (id !== null && !to.includes(id)) {
+        to.push(id);
+      }
+    }
+    return { entry: link.entry, field: link.fieldId, to };
+  });
+  return { creates, links };
 }
 
 // ---------------------------------------------------------------------------
@@ -506,7 +793,7 @@ export function changeTypeTargets(from: FieldType): FieldType[] {
   return targets.filter((type) => type !== from);
 }
 
-/** Field types offered when adding a field from the grid (links arrive in phase 4). */
+/** Field types offered when adding a field from the grid. */
 export const ADDABLE_TYPES: readonly FieldType[] = [
   "text",
   "long_text",
@@ -523,6 +810,10 @@ export const ADDABLE_TYPES: readonly FieldType[] = [
   "email",
   "phone",
   "object",
+  "link",
+  "lookup",
+  "rollup",
+  "count",
 ];
 
 /** A position between two sibling positions (insert left/right). */
