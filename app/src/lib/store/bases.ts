@@ -205,6 +205,26 @@ export function listProjectTableIdsQueryOptions(
   });
 }
 
+/** Where a dataset lives if it is a base table: its base and project (null = a loose dataset or hidden). */
+export function tableLocationQueryOptions(args: { datasetId: string }, options?: StoreOptions) {
+  return queryOptions({
+    queryKey: ["bases", "tableLocation", args],
+    queryFn: async (): Promise<{ baseId: string; projectId: string } | null> => {
+      const row = await queryRow<{ baseId: string | null; base: { projectId: string } | null }>(
+        clientOf(options)
+          .from("datasets")
+          .select("baseId:base_id,base:bases(projectId:project_id)")
+          .eq("id", args.datasetId)
+          .limit(1),
+      );
+      if (row === null || row.baseId === null || row.base === null) {
+        return null;
+      }
+      return { baseId: row.baseId, projectId: row.base.projectId };
+    },
+  });
+}
+
 /** The caller's effective role on a base (max of project and base grant; null = no access). */
 export function myRoleQueryOptions(
   args: { baseId: string; userId: string },

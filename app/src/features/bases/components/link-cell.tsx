@@ -120,7 +120,7 @@ function isPicked(picked: readonly LinkItem[], candidate: basesStore.LinkedRecor
 }
 
 /** The record picker: search the target's primary field, pick one/many, or create a record inline. */
-function LinkPicker({
+export function LinkPicker({
   cell,
   column,
   editSeed,

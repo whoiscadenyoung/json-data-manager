@@ -267,6 +267,19 @@ function ComputedSection({
   );
 }
 
+/** Item types a List field may hold (an Object item gets its fields in the record peek). */
+const LIST_ITEM_TYPES: readonly FieldType[] = [
+  "object",
+  "text",
+  "long_text",
+  "number",
+  "integer",
+  "date",
+  "url",
+  "email",
+  "checkbox",
+];
+
 /** The add-field submission: name, type and the type's config. */
 export interface NewField {
   name: string;
@@ -275,6 +288,7 @@ export interface NewField {
 }
 
 function configOf(args: {
+  itemType: FieldType;
   type: FieldType;
   link: LinkDraft;
   computed: ComputedDraft;
@@ -303,6 +317,9 @@ function configOf(args: {
   if (isComputedType(type)) {
     const config = computedConfig({ ...computed, type });
     return config ?? "Choose the link and the field to read.";
+  }
+  if (type === "list") {
+    return { item_type: args.itemType };
   }
   return {};
 }
@@ -336,6 +353,7 @@ export function AddFieldDialog({
     many: true,
     targetId: null,
   });
+  const [itemType, setItemType] = useState<FieldType>("object");
   const [computed, setComputed] = useState<ComputedDraft>({
     fn: "sum",
     linkFieldId: null,
@@ -351,7 +369,7 @@ export function AddFieldDialog({
           setError("Give the field a name.");
           return;
         }
-        const config = configOf({ computed, link, name, table, type });
+        const config = configOf({ computed, itemType, link, name, table, type });
         if (typeof config === "string") {
           setError(config);
           return;
@@ -397,6 +415,21 @@ export function AddFieldDialog({
           table={table}
           tables={tables}
         />
+      ) : null}
+      {type === "list" ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="grid-field-item-type">Each item is</Label>
+          <TypeSelect
+            id="grid-field-item-type"
+            onChange={setItemType}
+            types={LIST_ITEM_TYPES}
+            value={itemType}
+          />
+          <p className="text-xs text-muted-foreground">
+            Lists edit as a small grid inside the record. Add an Object item's fields from the
+            record.
+          </p>
+        </div>
       ) : null}
       {isComputedType(type) ? (
         <ComputedSection

@@ -24,8 +24,16 @@ import { DataGridCell, useDataGridContext } from "@caden/ui/niko-table/grid/core
 import { useDataGrid } from "@caden/ui/niko-table/grid/hooks/use-data-grid";
 import type { CellState } from "@caden/ui/niko-table/grid/types/grid-cell";
 import type { DataTableColumnDef } from "@caden/ui/niko-table/types";
-import { Loader2, Plus, Trash2 } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Loader2, Maximize2, Plus, Trash2 } from "lucide-react";
+import {
+  use,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import * as basesStore from "@/lib/store/bases";
 import type { RowFilter, RowSort, TableRowsPage } from "@/lib/store/bases";
@@ -40,6 +48,7 @@ import {
 import { readOnlyGrid } from "../lib/grid-readonly";
 import { BaseGridCell, BaseReadonlyCell } from "./grid-cells";
 import { GridColumnHeader, type ColumnActions } from "./grid-header";
+import { OpenRecordContext } from "./link-cell";
 import { useGridSync, type ConfirmCreate } from "./use-grid-sync";
 
 const ROW_HEIGHT = 37;
@@ -51,6 +60,7 @@ const WIDTH: Partial<Record<GridColumn["kind"], number>> = {
   date: 130,
   datetime: 190,
   link: 220,
+  rich_text: 260,
   long_text: 260,
   multi_select: 220,
   number: 120,
@@ -66,20 +76,36 @@ function cellOf(row: BaseGridRow, columnId: string): CellState<string> {
 const gridCellClassName = () => "border-border border-r p-0 align-middle last:border-r-0";
 
 /** The row-number gutter: click selects the whole row (then Delete clears, the row menu deletes). */
-function RowGutter({ rowId }: { rowId: string }) {
+function RowGutter({ rowId, tableId }: { rowId: string; tableId: string }) {
   const { displayIndexOf, selectRow } = useDataGridContext<BaseGridRow>();
+  const open = use(OpenRecordContext);
   const index = displayIndexOf(rowId);
   return (
-    <button
-      aria-label={`Select row ${String((index ?? 0) + 1)}`}
-      className="flex h-9 w-full items-center justify-center text-xs text-muted-foreground tabular-nums hover:bg-muted"
-      onClick={() => {
-        selectRow(rowId);
-      }}
-      type="button"
-    >
-      {index === undefined ? "" : index + 1}
-    </button>
+    <div className="group/gutter flex h-9 w-full items-center">
+      <button
+        aria-label={`Select row ${String((index ?? 0) + 1)}`}
+        className="flex h-full flex-1 items-center justify-center text-xs text-muted-foreground tabular-nums hover:bg-muted"
+        onClick={() => {
+          selectRow(rowId);
+        }}
+        type="button"
+      >
+        {index === undefined ? "" : index + 1}
+      </button>
+      {open === null ? null : (
+        <button
+          aria-label={`Open row ${String((index ?? 0) + 1)}`}
+          className="flex h-full w-6 items-center justify-center text-muted-foreground opacity-0 group-hover/gutter:opacity-100 hover:text-foreground focus-visible:opacity-100"
+          data-testid="open-record"
+          onClick={() => {
+            open({ recordId: rowId, tableId });
+          }}
+          type="button"
+        >
+          <Maximize2 className="size-3.5" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -150,15 +176,15 @@ function dataColumn(column: GridColumn, ctx: ColumnContext): DataTableColumnDef<
   };
 }
 
-function gutterColumn(): DataTableColumnDef<BaseGridRow> {
+function gutterColumn(tableId: string): DataTableColumnDef<BaseGridRow> {
   return {
-    cell: ({ row }) => <RowGutter rowId={row.original.id} />,
+    cell: ({ row }) => <RowGutter rowId={row.original.id} tableId={tableId} />,
     enableHiding: false,
     enableResizing: false,
     enableSorting: false,
     header: () => <span className="sr-only">Row</span>,
     id: "__row",
-    size: 48,
+    size: 64,
   };
 }
 
@@ -300,6 +326,10 @@ export interface BaseGridProps {
   onError: (error: unknown) => void;
   /** Pasted link labels matched no record: create them? */
   confirmCreate: ConfirmCreate;
+  /** Cells every new row starts with (a junction sub-grid links new rows to its parent). */
+  newRowCells?: Readonly<Record<string, CellState<string>>>;
+  /** Grid height cap (default: the page). */
+  maxHeight?: string;
   toolbar: ReactNode;
 }
 
@@ -320,7 +350,7 @@ export function BaseGrid(props: BaseGridProps) {
   );
   const engine = useDataGrid<BaseGridRow>({
     columnIds: editableIds,
-    createEmptyRow: (id) => emptyRow(id, allColumns),
+    createEmptyRow: (id) => ({ ...emptyRow(id, allColumns), ...props.newRowCells }),
     initialRows,
     maxRows: MAX_ROWS,
   });
@@ -382,9 +412,9 @@ export function BaseGrid(props: BaseGridProps) {
     };
     const data = columns.map((column) => dataColumn(column, ctx));
     return canEditSchema
-      ? [gutterColumn(), ...data, addFieldColumn(onAddField)]
-      : [gutterColumn(), ...data];
-  }, [actions, canEditSchema, columns, onAddField, onExpand, sort]);
+      ? [gutterColumn(datasetId), ...data, addFieldColumn(onAddField)]
+      : [gutterColumn(datasetId), ...data];
+  }, [actions, canEditSchema, columns, datasetId, onAddField, onExpand, sort]);
 
   return (
     <DataTableRoot columns={tableColumns} data={grid.rows} getRowId={(row) => row.id}>
@@ -393,7 +423,7 @@ export function BaseGrid(props: BaseGridProps) {
         <DataGridClipboard resolveCell={canEditData ? resolveCell : undefined} />
         {canEditData ? <DataGridFillHandle /> : null}
         <GridToolbar canEditData={canEditData}>{props.toolbar}</GridToolbar>
-        <DataTable className="min-h-0 flex-1" maxHeight="calc(100vh - 16rem)">
+        <DataTable className="min-h-0 flex-1" maxHeight={props.maxHeight ?? "calc(100vh - 16rem)"}>
           <DataTableVirtualizedHeader />
           <DataTableVirtualizedBody<BaseGridRow>
             estimateSize={ROW_HEIGHT}

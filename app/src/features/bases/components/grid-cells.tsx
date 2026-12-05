@@ -30,6 +30,7 @@ import {
   type GridColumn,
 } from "../lib/grid-model";
 import { LinkCell } from "./link-cell";
+import { RichTextCell } from "./rich-text/rich-text-cell";
 
 /** What every Bases cell editor gets on top of the grid's editor props. */
 export interface BaseCellProps extends CellEditorProps {
@@ -257,6 +258,7 @@ const RENDERERS: Record<Exclude<EditorKind, "readonly">, Renderer> = {
   date: (props) => <GridDateCell {...props} placeholder="" />,
   datetime: (props) => <GridTextCell {...props} placeholder="" resolve={resolverOf(props)} />,
   link: (props) => <LinkCell {...props} />,
+  rich_text: (props) => <RichTextCell {...props} />,
   long_text: (props) => <LongTextCell {...props} />,
   multi_select: (props) => <MultiSelectCell {...props} />,
   number: (props) => (

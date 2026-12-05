@@ -12,3 +12,7 @@ export {
   visibleTables,
   type BaseAccess,
 } from "./lib/base-access";
+export { RecordPanel, RecordPeekSheet } from "./components/record/record-panel";
+export type { OpenRecord } from "./components/link-cell";
+export { MarkdownView } from "./components/rich-text/markdown-view";
+export { BaseTableGate } from "./components/base-table-gate";

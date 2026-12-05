@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { BaseTableGate } from "#/features/bases";
 import { DatasetPage } from "#/features/datasets";
 import * as datasetsStore from "@/lib/store/datasets";
 import * as projectsStore from "@/lib/store/projects";
@@ -29,7 +30,11 @@ function SchemaDetailPage() {
   const { datasetId } = Route.useParams(),
     search = Route.useSearch(),
     navigate = Route.useNavigate();
-  return <StandaloneDataset datasetId={datasetId} search={search} navigate={navigate} />;
+  return (
+    <BaseTableGate datasetId={datasetId}>
+      <StandaloneDataset datasetId={datasetId} search={search} navigate={navigate} />
+    </BaseTableGate>
+  );
 }
 
 type DatasetSearch = z.infer<typeof entryPanelSearchSchema>;
