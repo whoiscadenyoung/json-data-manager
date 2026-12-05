@@ -1,7 +1,7 @@
 import { Button } from "@caden/ui/components/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { History, Settings, Upload } from "lucide-react";
+import { GitBranch, History, Settings, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +21,7 @@ import { ExportMenu } from "./import/export-menu";
 import { ImportDialog } from "./import/import-dialog";
 import { NameDialog } from "./name-dialog";
 import { TableTabs } from "./table-tabs";
+import { VersionsSheet } from "./versions/versions-sheet";
 
 type ShellDialog =
   | { type: "add" }
@@ -60,6 +61,7 @@ function BaseHeader({
   onOpenActivity,
   onOpenImport,
   onOpenSettings,
+  onOpenVersions,
   tableId,
 }: {
   base: BaseRow;
@@ -67,6 +69,7 @@ function BaseHeader({
   onOpenActivity: () => void;
   onOpenImport: () => void;
   onOpenSettings: () => void;
+  onOpenVersions: () => void;
   tableId: string | undefined;
 }) {
   return (
@@ -87,6 +90,13 @@ function BaseHeader({
         </Button>
       ) : null}
       <ExportMenu tableId={tableId} />
+      <Button onClick={onOpenVersions} size="sm" type="button" variant="ghost">
+        <GitBranch className="mr-1 size-3.5" />
+        Versions
+        {base.lifecycle === "published" ? (
+          <span className="ml-1 rounded bg-primary/10 px-1 text-[10px] text-primary">live</span>
+        ) : null}
+      </Button>
       <Button onClick={onOpenActivity} size="sm" type="button" variant="ghost">
         <History className="mr-1 size-3.5" />
         Activity
@@ -140,6 +150,7 @@ function BaseShellBody({
     [busy, setBusy] = useState(false),
     [activityOpen, setActivityOpen] = useState(false),
     [importOpen, setImportOpen] = useState(false),
+    [versionsOpen, setVersionsOpen] = useState(false),
     undo = useRevert(),
     refresh = (): void => {
       void queryClient.invalidateQueries({ queryKey: ["bases"] });
@@ -187,6 +198,9 @@ function BaseShellBody({
           }}
           onOpenImport={() => {
             setImportOpen(true);
+          }}
+          onOpenVersions={() => {
+            setVersionsOpen(true);
           }}
           tableId={activeId}
           onOpenSettings={() => {
@@ -289,6 +303,7 @@ function BaseShellBody({
       />
       <ActivitySheet onOpenChange={setActivityOpen} open={activityOpen} />
       {importOpen ? <ImportDialog onOpenChange={setImportOpen} /> : null}
+      <VersionsSheet onOpenChange={setVersionsOpen} open={versionsOpen} />
       <UndoShortcut access={access} baseId={base.id} undo={undo} userId={userId} />
       {undo.dialog}
       {dialog !== undefined && dialog.type === "settings" ? (

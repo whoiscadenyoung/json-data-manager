@@ -71,3 +71,8 @@ Third-party extensions install into the `extensions` schema.
 - `0048_base_import.sql` — import (#378): `import_base_tables(base, payload)` creates tables, field
   trees (via `add_field`), rows and links (via `set_links`) plus a summary note as ONE batch; the
   payload is the whole-base export format and what the sheet normalizer builds. Manager+.
+- `0049_base_versions.sql` — base versions (#380): `base_versions` (one snapshot of the whole base at
+  a change_log mark), `base_version_tables` (each table's rows frozen as an ordinary
+  `dataset_versions` row via `publish_version`, tagged `base:<n>` so retention keeps it, plus its
+  field tree), `base_version_links`; `publish_base` / `unpublish_base` (manager+),
+  `base_version_diff` (change_log between marks), `base_version_rows` (frozen rows + link labels).
