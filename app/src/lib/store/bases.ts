@@ -846,3 +846,46 @@ export function profilesQueryOptions(args: { ids: readonly string[] }, options?:
           ),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Import / export (Bases phase 7, #378; 0048)
+// ---------------------------------------------------------------------------
+
+export interface ImportResult {
+  /** Payload table ref → new table id. */
+  tables: Record<string, string>;
+  rows: number;
+  links: number;
+  batch_id: string;
+}
+
+/**
+ * Imports tables, field trees, rows and links into a base as ONE batch
+ * (manager+; 0048 `import_base_tables`). `payload` is the whole-base export
+ * format / what the sheet normalizer builds.
+ */
+export async function importBaseTables(
+  args: { baseId: string; payload: unknown },
+  options?: StoreOptions,
+): Promise<ImportResult> {
+  return await queryScalar<ImportResult>(
+    clientOf(options).rpc("import_base_tables", { p_base: args.baseId, p_payload: args.payload }),
+  );
+}
+
+/** Every row of a table (keyset pages to exhaustion) with links and computed values — for exports. */
+export async function fetchAllRows(
+  args: { datasetId: string },
+  options?: StoreOptions,
+): Promise<TableRow[]> {
+  const rows: TableRow[] = [];
+  let cursor: unknown = null;
+  for (;;) {
+    const page = await fetchRowsPage({ cursor, datasetId: args.datasetId, limit: 1000 }, options);
+    rows.push(...page.rows);
+    if (!page.has_more) {
+      return rows;
+    }
+    cursor = page.next_cursor;
+  }
+}

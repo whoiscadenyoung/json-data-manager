@@ -1,7 +1,7 @@
 import { Button } from "@caden/ui/components/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { History, Settings } from "lucide-react";
+import { History, Settings, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -17,6 +17,8 @@ import { BaseSettingsDialog } from "./base-settings-dialog";
 import { ActivitySheet } from "./history/activity-sheet";
 import { useRevert } from "./history/use-revert";
 import { useUndoShortcut } from "./history/use-undo-shortcut";
+import { ExportMenu } from "./import/export-menu";
+import { ImportDialog } from "./import/import-dialog";
 import { NameDialog } from "./name-dialog";
 import { TableTabs } from "./table-tabs";
 
@@ -54,12 +56,18 @@ function ShellProvider({ children, value }: { children: ReactNode; value: BaseSh
 /** The base's icon, name, description and the settings button. */
 function BaseHeader({
   base,
+  canImport,
   onOpenActivity,
+  onOpenImport,
   onOpenSettings,
+  tableId,
 }: {
   base: BaseRow;
+  canImport: boolean;
   onOpenActivity: () => void;
+  onOpenImport: () => void;
   onOpenSettings: () => void;
+  tableId: string | undefined;
 }) {
   return (
     <div className="flex items-center gap-3 px-4 pt-3 pb-2">
@@ -72,6 +80,13 @@ function BaseHeader({
           <p className="truncate text-sm text-muted-foreground">{base.description}</p>
         )}
       </div>
+      {canImport ? (
+        <Button onClick={onOpenImport} size="sm" type="button" variant="ghost">
+          <Upload className="mr-1 size-3.5" />
+          Import
+        </Button>
+      ) : null}
+      <ExportMenu tableId={tableId} />
       <Button onClick={onOpenActivity} size="sm" type="button" variant="ghost">
         <History className="mr-1 size-3.5" />
         Activity
@@ -124,6 +139,7 @@ function BaseShellBody({
     [dialog, setDialog] = useState<ShellDialog>(),
     [busy, setBusy] = useState(false),
     [activityOpen, setActivityOpen] = useState(false),
+    [importOpen, setImportOpen] = useState(false),
     undo = useRevert(),
     refresh = (): void => {
       void queryClient.invalidateQueries({ queryKey: ["bases"] });
@@ -165,9 +181,14 @@ function BaseShellBody({
       <div className="flex h-full min-h-0 flex-col" data-testid="base-shell">
         <BaseHeader
           base={base}
+          canImport={access.canEditSchema}
           onOpenActivity={() => {
             setActivityOpen(true);
           }}
+          onOpenImport={() => {
+            setImportOpen(true);
+          }}
+          tableId={activeId}
           onOpenSettings={() => {
             setDialog({ type: "settings" });
           }}
@@ -267,6 +288,7 @@ function BaseShellBody({
         }}
       />
       <ActivitySheet onOpenChange={setActivityOpen} open={activityOpen} />
+      {importOpen ? <ImportDialog onOpenChange={setImportOpen} /> : null}
       <UndoShortcut access={access} baseId={base.id} undo={undo} userId={userId} />
       {undo.dialog}
       {dialog !== undefined && dialog.type === "settings" ? (
