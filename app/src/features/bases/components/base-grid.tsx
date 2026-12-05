@@ -330,6 +330,9 @@ export interface BaseGridProps {
   newRowCells?: Readonly<Record<string, CellState<string>>>;
   /** Grid height cap (default: the page). */
   maxHeight?: string;
+  /** Column widths by column id (a saved layout's); resizing reports here. */
+  widths?: Readonly<Record<string, number>>;
+  onWidthsChange?: (widths: Record<string, number>) => void;
   toolbar: ReactNode;
 }
 
@@ -402,6 +405,7 @@ export function BaseGrid(props: BaseGridProps) {
   );
 
   const { actions, onAddField, onExpand, sort } = props;
+  const [sizing, setSizing] = useState<Record<string, number>>(() => ({ ...props.widths }));
   const tableColumns = useMemo<DataTableColumnDef<BaseGridRow>[]>(() => {
     const ctx: ColumnContext = {
       actions,
@@ -417,7 +421,19 @@ export function BaseGrid(props: BaseGridProps) {
   }, [actions, canEditSchema, columns, datasetId, onAddField, onExpand, sort]);
 
   return (
-    <DataTableRoot columns={tableColumns} data={grid.rows} getRowId={(row) => row.id}>
+    <DataTableRoot
+      columns={tableColumns}
+      data={grid.rows}
+      getRowId={(row) => row.id}
+      onColumnSizingChange={(update) => {
+        const next = typeof update === "function" ? update(sizing) : update;
+        setSizing(next);
+        if (props.onWidthsChange !== undefined) {
+          props.onWidthsChange(next);
+        }
+      }}
+      state={{ columnSizing: sizing }}
+    >
       <DataGrid className="flex min-h-0 flex-1 flex-col gap-2 outline-none" grid={grid}>
         <DataTableColumnResize />
         <DataGridClipboard resolveCell={canEditData ? resolveCell : undefined} />

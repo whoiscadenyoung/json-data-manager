@@ -6,8 +6,8 @@ import { z } from "zod";
 
 import { RecordPeekSheet, TableGrid, type OpenRecord } from "#/features/bases";
 
-// `layout` = the table layout to open (a table_layouts id; saved layouts land
-// in phase 8 — until then the grid keeps its view state locally).
+// `layout` = the saved table layout to open (a table_layouts id; absent =
+// the default grid, whose view state is local until saved as a layout).
 // `peek` = the record open in the side sheet; `peekTable` = its table when it
 // isn't this one (a linked record opened from a chip).
 const searchSchema = z.object({
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/projects/$projectId/bases/$baseId/$tableI
 
 function TablePage() {
   const { baseId, projectId, tableId } = Route.useParams();
-  const { peek, peekTable } = Route.useSearch();
+  const { layout, peek, peekTable } = Route.useSearch();
   const navigate = Route.useNavigate();
   const openRecord = useCallback<OpenRecord>(
     (target) => {
@@ -41,7 +41,15 @@ function TablePage() {
   const peekTableId = peekTable ?? tableId;
   return (
     <>
-      <TableGrid key={tableId} onOpenRecord={openRecord} tableId={tableId} />
+      <TableGrid
+        key={tableId}
+        layoutId={layout}
+        onLayoutChange={(next) => {
+          void navigate({ search: (prev) => ({ ...prev, layout: next }) });
+        }}
+        onOpenRecord={openRecord}
+        tableId={tableId}
+      />
       <RecordPeekSheet
         fullPageLink={
           peek === undefined ? null : (

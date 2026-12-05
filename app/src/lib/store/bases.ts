@@ -889,3 +889,96 @@ export async function fetchAllRows(
     cursor = page.next_cursor;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Table layouts (Bases phase 8, #379; 0040 table_layouts)
+// ---------------------------------------------------------------------------
+
+/** One saved layout. `ownerId` null = shared (manager+), else personal. */
+export interface TableLayoutRow {
+  id: string;
+  datasetId: string;
+  name: string;
+  kind: "grid" | "gallery" | "kanban" | "map";
+  config: JsonObject;
+  ownerId: string | null;
+  position: number;
+}
+
+const LAYOUT_SELECT = "id,datasetId:dataset_id,name,kind,config,ownerId:owner_id,position";
+
+/** A table's layouts the caller can see (shared + their own), in position order. */
+export function listLayoutsQueryOptions(args: { datasetId: string }, options?: StoreOptions) {
+  return queryOptions({
+    queryKey: ["bases", "layouts", args],
+    queryFn: async () =>
+      await queryRows<TableLayoutRow>(
+        clientOf(options)
+          .from("table_layouts")
+          .select(LAYOUT_SELECT)
+          .eq("dataset_id", args.datasetId)
+          .order("position", { ascending: true })
+          .order("created_at", { ascending: true })
+          .limit(CATALOG_READ_LIMIT),
+      ),
+  });
+}
+
+/** Saves a new layout (shared: manager+; personal: contributor+). Returns it. */
+export async function createLayout(
+  args: {
+    datasetId: string;
+    name: string;
+    kind: TableLayoutRow["kind"];
+    config: JsonObject;
+    /** null = shared with everyone; a user id = personal. */
+    ownerId: string | null;
+  },
+  options?: StoreOptions,
+): Promise<TableLayoutRow | null> {
+  if (args.name.trim() === "") {
+    throw new Error("A layout needs a name.");
+  }
+  return await queryRow<TableLayoutRow>(
+    clientOf(options)
+      .from("table_layouts")
+      .insert({
+        config: args.config,
+        dataset_id: args.datasetId,
+        kind: args.kind,
+        name: args.name.trim(),
+        owner_id: args.ownerId,
+      })
+      .select(LAYOUT_SELECT)
+      .single(),
+  );
+}
+
+/** Updates a layout's name/config (same rights as creating it). Returns the affected count. */
+export async function updateLayout(
+  args: { layoutId: string; name?: string; config?: JsonObject },
+  options?: StoreOptions,
+): Promise<number> {
+  const patch: Record<string, unknown> = {};
+  if (args.name !== undefined) {
+    patch.name = args.name.trim();
+  }
+  if (args.config !== undefined) {
+    patch.config = args.config;
+  }
+  const rows = await queryRows<{ id: string }>(
+    clientOf(options).from("table_layouts").update(patch).eq("id", args.layoutId).select("id"),
+  );
+  return rows.length;
+}
+
+/** Deletes a layout. Returns the affected count (0 = denied). */
+export async function deleteLayout(
+  args: { layoutId: string },
+  options?: StoreOptions,
+): Promise<number> {
+  const rows = await queryRows<{ id: string }>(
+    clientOf(options).from("table_layouts").delete().eq("id", args.layoutId).select("id"),
+  );
+  return rows.length;
+}
