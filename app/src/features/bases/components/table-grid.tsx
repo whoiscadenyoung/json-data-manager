@@ -349,7 +349,7 @@ export function TableGrid({
           datasetId={tableId}
           filters={filters}
           firstPage={pageQuery.data}
-          key={JSON.stringify(pageKey)}
+          key={`${JSON.stringify(pageKey)}-${String(pageQuery.dataUpdatedAt)}`}
           onAddField={onAddField}
           onError={onError}
           onExpand={onExpand}

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { BaseTableGate } from "#/features/bases";
 import { DatasetProjectContext, DatasetPage } from "#/features/datasets";
 
 // Same search contract as the standalone /datasets/$datasetId page.
@@ -28,14 +29,16 @@ function ProjectDatasetPage() {
     search = Route.useSearch(),
     navigate = Route.useNavigate();
   return (
-    <DatasetProjectContext.Provider value={projectId}>
-      <DatasetPage
-        onPatchSearch={(patch) => {
-          void navigate({ search: (prev) => ({ ...prev, ...patch }) });
-        }}
-        datasetId={datasetId}
-        search={search}
-      />
-    </DatasetProjectContext.Provider>
+    <BaseTableGate datasetId={datasetId}>
+      <DatasetProjectContext.Provider value={projectId}>
+        <DatasetPage
+          onPatchSearch={(patch) => {
+            void navigate({ search: (prev) => ({ ...prev, ...patch }) });
+          }}
+          datasetId={datasetId}
+          search={search}
+        />
+      </DatasetProjectContext.Provider>
+    </BaseTableGate>
   );
 }

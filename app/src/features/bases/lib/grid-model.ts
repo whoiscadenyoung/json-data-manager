@@ -45,6 +45,7 @@ export type EditorKind =
   | "datetime"
   | "year_list"
   | "link"
+  | "rich_text"
   | "readonly";
 
 const EDITOR_KIND: Partial<Record<FieldType, EditorKind>> = {
@@ -60,8 +61,7 @@ const EDITOR_KIND: Partial<Record<FieldType, EditorKind>> = {
   number: "number",
   percent: "number",
   phone: "text",
-  // Markdown edited as long text until the WYSIWYG editor lands (phase 5).
-  rich_text: "long_text",
+  rich_text: "rich_text",
   single_select: "single_select",
   text: "text",
   url: "text",
@@ -126,6 +126,11 @@ function columnOf(field: FieldDef, path: string[], label: string, parent: Parent
     parentPath: parent.path,
     path,
   } satisfies GridColumn;
+}
+
+/** A standalone column for one field at a path (the record peek's property editors reuse the grid's cell model). */
+export function columnForField(field: FieldDef, path: string[], label = field.name): GridColumn {
+  return columnOf(field, path, label, TOP);
 }
 
 function columnsUnder(
@@ -475,15 +480,23 @@ export function withDerivedCells(
   record: TableRow,
   columns: readonly GridColumn[],
 ): BaseGridRow {
-  const next: BaseGridRow = { ...row };
+  let next: BaseGridRow | null = null;
   for (const column of columns) {
+    let cell: CellState<string> | null = null;
     if (column.kind === "link") {
-      next[column.id] = recordLinkCell(column, record);
+      cell = recordLinkCell(column, record);
     } else if (!column.editable && fieldStorage(column.field.type) !== "data") {
-      next[column.id] = readonlyCell(column, record);
+      cell = readonlyCell(column, record);
+    }
+    const current = cellOf(row, column.id);
+    if (cell !== null && (cell.raw !== current.raw || cell.value !== current.value)) {
+      next ??= { ...row };
+      next[column.id] = cell;
     }
   }
-  return next;
+  // Unchanged rows keep their identity: the settle is then a no-op and an
+  // open cell editor on the row (a just-added junction row) keeps its draft.
+  return next ?? row;
 }
 
 /** A blank new row. */
@@ -809,7 +822,10 @@ export const ADDABLE_TYPES: readonly FieldType[] = [
   "url",
   "email",
   "phone",
+  "rich_text",
+  "year_list",
   "object",
+  "list",
   "link",
   "lookup",
   "rollup",

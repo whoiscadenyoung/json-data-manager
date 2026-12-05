@@ -113,7 +113,9 @@ export function useGridSync(args: {
               return row;
             }
             const next = withDerivedCells(row, record, all);
-            baseline.current.set(next.id, next);
+            if (next !== row) {
+              baseline.current.set(next.id, next);
+            }
             return next;
           }),
         { history: false },
